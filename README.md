@@ -1,1 +1,12 @@
-# la-casita
+# La casita
+
+Juego 3D para dos: se decora una casa y se cuidan hasta dos perros, cada uno desde su dispositivo.
+
+- `index.html`, `estilo.css`: la página.
+- `js/mundo.js`: casa, pisos, paredes, luz y cámara. `js/muebles.js`: catálogo. `js/seres.js`: perros, personas y ropa.
+- `js/cuidado.js`: barritas, niveles, monedas y misiones. `js/juegos.js`: baño, pelota y paseo. `js/editar.js`: modo decorar.
+- `js/red.js`: guardado y sincronización. `js/config.js`: dirección y clave pública de Supabase.
+- `base.sql`: se pega una sola vez en Supabase > SQL Editor > Run.
+
+Cada casa tiene un código secreto que viaja en el link (`#casa=...`). El link es la llave: no publicarlo.
+Usa [three.js](https://threejs.org) y supabase-js (MIT), y las tipografías Grandstander y Nunito (OFL).

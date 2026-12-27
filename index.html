@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="es-AR"><head><meta charset="utf-8">
+<title>La casita</title>
+<meta name="claude:search" content="Juego 3D de casita y mascotas para jugar de a dos. Se decora una casa con muebles, plantas, pisos y paredes, y se adoptan hasta dos perros para darles de comer, bañarlos, pasearlos y enseñarles trucos. Colores vivos, vista de casa de muñecas. Del estilo de Los Sims, Nintendogs y juegos de mascota virtual.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#a5dcf2"><meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icono-192.png"><link rel="apple-touch-icon" href="icono-192.png">
+<link rel="stylesheet" href="estilo.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/geometries/RoundedBoxGeometry.js":"./vendor/RoundedBoxGeometry.js","three/addons/utils/BufferGeometryUtils.js":"./vendor/BufferGeometryUtils.js"}}</script>
+</head><body data-modo="carga">
+<canvas id="lienzo" aria-label="La casa en 3D"></canvas>
+<div id="carga"><h1>La casita</h1><p id="cargando" role="status">Abriendo la puerta…</p></div>
+<header>
+  <div id="barra"><button id="bcasa" class="pastilla"><b id="nombre"></b><small id="quienes"></small></button>
+  <span class="der"><span id="monedas" class="pastilla" aria-label="Monedas"></span><button id="bmis" class="red" aria-label="Misiones y regalo"></button><button id="bnotas" class="red" aria-label="Notitas"></button><button id="bmenu" class="red" aria-label="Menú"></button></span></div>
+  <nav id="cuartos" aria-label="Ambientes"></nav>
+</header>
+<div id="gestos"></div>
+<section id="cuidado" aria-label="Cuidado de los perros"></section>
+<section id="deco" aria-label="Decorar"></section>
+<div id="jhud"><p id="jt" role="status"></p><div class="prog"><i id="jb"></i></div><button id="jx" class="b"></button></div>
+<dialog id="dlg"></dialog><div id="avisos" role="status"></div>
+<script src="vendor/supabase.js"></script><script type="module" src="js/main.js"></script>
+</body></html>
