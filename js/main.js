@@ -48,7 +48,7 @@ const quien = () => yo() && S.datos['j:' + yo()] ? entrar() : U.quienSos(entrar)
   try { W.iniciarMundo(cv); } catch (e) { console.error(e); document.querySelector('#cargando').textContent = 'Este navegador no puede mostrar gráficos 3D. Probá con Chrome o Safari actualizados.'; return; }
   const h = mem.get('hora', ''); if (h) { W.fijarHora(+h); W.iluminar(); } cv.style.clipPath = 'circle(0%)'; W.medir(); W.enfocar(null); addEventListener('resize', () => { U.acomodar(); }); requestAnimationFrame(cuadro);
   // la casa se carga mientras corre la introducción
-  W.ren.render(W.E, W.cam); const [r] = await Promise.all([iniciar(), presentar(W.ren).catch(e => { console.error(e); intro.viva = false; })]); const abrir = () => setTimeout(iris, 120, true); al('canal', latido);
+  W.ren.render(W.E, W.cam); const [r] = await Promise.all([iniciar(), presentar(W.ren).catch(e => { console.error(e); intro.viva = false; })]); const abrir = () => setTimeout(() => { W.ren.render(W.E, W.cam); iris(true); }, 120); al('canal', latido);
   if (r === 'error' || r === 'noexiste') { document.querySelector('#cargando').innerHTML = (r === 'error' ? 'No se pudo conectar con la casa. Revisá internet.' : 'Ese link no abre ninguna casa. Pedí que te lo manden de nuevo.') + '<br><br><button class="b">Probar de nuevo</button>'; document.querySelector('#cargando button').onclick = () => location.reload(); return; }
   if (r === 'nueva') { S.datos = U.datosIniciales(); avisar('cambio', Object.keys(S.datos)); document.body.dataset.modo = 'inicio'; abrir(); return U.bienvenida(quien); }
   avisar('cambio', Object.keys(S.datos)); if (!yo() || !S.datos['j:' + yo()]) document.body.dataset.modo = 'inicio'; abrir(); quien();
