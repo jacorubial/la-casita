@@ -9,6 +9,7 @@ import { agarrar, arrastrar, soltarMueble, elegir, girar, devolver, deshacer } f
 import { yo, perros } from './cuidado.js';
 import { despertarAudio } from './sonido.js';
 import * as U from './ui.js';
+import { intro, presentar, iris } from './intro.js';
 const cv = document.querySelector('#lienzo'), rayo = new T.Raycaster();
 /* ---------- entrada ---------- */
 const ps = new Map(); let ini = null, dist = 0, arr = false;
@@ -36,7 +37,7 @@ function tocar(e) {
 }
 /* ---------- bucle ---------- */
 let ant = 0; function cuadro(ms) {
-  requestAnimationFrame(cuadro); const t = ms / 1000, dt = Math.min(.05, t - ant); ant = t; mover(dt, t); W.moverMundo(t, dt); moverParticulas(dt); const a = juego.act; W.moverCam(dt, a?.fija); a?.cuadro?.(dt, t); W.ren.render(W.E, W.cam);
+  requestAnimationFrame(cuadro); const t = ms / 1000, dt = Math.min(.05, t - ant); ant = t; if (intro.viva) return intro.cuadro?.(dt, t); mover(dt, t); W.moverMundo(t, dt); moverParticulas(dt); const a = juego.act; W.moverCam(dt, a?.fija); a?.cuadro?.(dt, t); W.ren.render(W.E, W.cam);
 }
 function entrar() {
   ponerPersona(yo()); document.body.dataset.modo = 'casa'; J.listo = true; U.arriba(); U.cuartos(); U.pintaCuidado(); U.acomodar(); latido(); const p = gente.get(yo());
@@ -45,11 +46,12 @@ function entrar() {
 const quien = () => yo() && S.datos['j:' + yo()] ? entrar() : U.quienSos(entrar);
 (async () => {
   try { W.iniciarMundo(cv); } catch (e) { console.error(e); document.querySelector('#cargando').textContent = 'Este navegador no puede mostrar gráficos 3D. Probá con Chrome o Safari actualizados.'; return; }
-  const h = mem.get('hora', ''); if (h) { W.fijarHora(+h); W.iluminar(); } W.medir(); W.enfocar(null); addEventListener('resize', () => { U.acomodar(); }); requestAnimationFrame(cuadro);
-  const r = await iniciar(); al('canal', latido);
+  const h = mem.get('hora', ''); if (h) { W.fijarHora(+h); W.iluminar(); } cv.style.clipPath = 'circle(0%)'; W.medir(); W.enfocar(null); addEventListener('resize', () => { U.acomodar(); }); requestAnimationFrame(cuadro);
+  // la casa se carga mientras corre la introducción
+  W.ren.render(W.E, W.cam); const [r] = await Promise.all([iniciar(), presentar(W.ren).catch(e => { console.error(e); intro.viva = false; })]); const abrir = () => setTimeout(iris, 120, true); al('canal', latido);
   if (r === 'error' || r === 'noexiste') { document.querySelector('#cargando').innerHTML = (r === 'error' ? 'No se pudo conectar con la casa. Revisá internet.' : 'Ese link no abre ninguna casa. Pedí que te lo manden de nuevo.') + '<br><br><button class="b">Probar de nuevo</button>'; document.querySelector('#cargando button').onclick = () => location.reload(); return; }
-  if (r === 'nueva') { S.datos = U.datosIniciales(); avisar('cambio', Object.keys(S.datos)); document.body.dataset.modo = 'inicio'; return U.bienvenida(quien); }
-  avisar('cambio', Object.keys(S.datos)); if (!yo() || !S.datos['j:' + yo()]) document.body.dataset.modo = 'inicio'; quien();
+  if (r === 'nueva') { S.datos = U.datosIniciales(); avisar('cambio', Object.keys(S.datos)); document.body.dataset.modo = 'inicio'; abrir(); return U.bienvenida(quien); }
+  avisar('cambio', Object.keys(S.datos)); if (!yo() || !S.datos['j:' + yo()]) document.body.dataset.modo = 'inicio'; abrir(); quien();
 })();
 setInterval(latido, 8000); setInterval(() => { if (J.listo && J.modo === 'casa') U.pintaCuidado(); }, 4000);
 addEventListener('pagehide', () => emitir('chau', { pid: yo() }));
