@@ -2,13 +2,15 @@
 import * as T from 'three';
 import * as W from './mundo.js';
 import { S, red, iniciar, avisar, mem, al, emitir } from './red.js';
-import { J, canes, gente, muebles, mover, ponerPersona, moverme, accion, latido } from './juego.js';
+import { corazones as corazonesDe, J, canes, gente, muebles, mover, ponerPersona, moverme, accion, latido } from './juego.js';
 import { moverParticulas } from './seres.js';
 import { juego, terminar } from './juegos.js';
 import { agarrar, arrastrar, soltarMueble, elegir, girar, devolver, deshacer } from './editar.js';
 import { yo, perros } from './cuidado.js';
 import { despertarAudio } from './sonido.js';
 import * as U from './ui.js';
+import { moverLugar, moverPalito, tocarLugar } from './lugares.js';
+import { renovarAvisos } from './social.js';
 import { intro, presentar, iris } from './intro.js';
 const cv = document.querySelector('#lienzo'), rayo = new T.Raycaster();
 /* ---------- entrada ---------- */
@@ -22,26 +24,30 @@ cv.addEventListener('pointermove', e => {
   if (ini && Math.hypot(e.clientX - ini.x, e.clientY - ini.y) > 7) ini.va = 1; if (!ini || ini.va) { W.v.az -= dx * .006; W.v.el = tope(W.v.el + dy * .004, .3, 1.25); }
 });
 const zoom = k => { if (!juego.act?.fija) W.v.d = tope(W.v.d * k, 6, Math.max(46, (W.v.d0 || 33) * 1.25)); };
-function correr(dx, dy) { const k = W.v.d * .0011, s = Math.sin(W.v.az), c = Math.cos(W.v.az); W.v.o.x = tope(W.v.o.x - (dx * c + dy * s) * k, -8, 8); W.v.o.z = tope(W.v.o.z + (dx * s - dy * c) * k, -8, 14); }
+function correr(dx, dy) { if (J.lugar) return; const z0 = W.v.alto ? -40 : 0, k = W.v.d * .0011, s = Math.sin(W.v.az), c = Math.cos(W.v.az); W.v.o.x = tope(W.v.o.x - (dx * c + dy * s) * k, -8, W.amp.pileta ? 13 : 8); W.v.o.z = tope(W.v.o.z + (dx * s - dy * c) * k, z0 - 8, z0 + 14); }
 const suelta = e => { if (!ps.delete(e.pointerId)) return; juego.act?.up?.(e); if (arr) { soltarMueble(); arr = false; ini = null; return; } if (ini && !ini.va && !ps.size && performance.now() - ini.t < 600 && e.type === 'pointerup') tocar(e); if (!ps.size) ini = null; };
 cv.addEventListener('pointerup', suelta); cv.addEventListener('pointercancel', suelta); cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(tope(e.deltaY, -80, 80) * .0014)); }, { passive: false });
 addEventListener('keydown', e => { if (/INPUT|TEXTAREA/.test(document.activeElement?.tagName) || document.querySelector('dialog[open]')) return; juego.act?.tecla?.(e.key); if (e.key === 'Escape') juego.act ? terminar() : J.sel ? elegir(null) : J.modo === 'decorar' && U.decorar(false); if (J.modo === 'decorar') { if (e.key === 'r' || e.key === 'R') girar(); if (e.key === 'Delete' || e.key === 'Backspace') devolver(); if ((e.ctrlKey || e.metaKey) && e.key === 'z') deshacer(); } });
+const posicion = () => { const p = gente.get(yo()); return { x: p.x, z: p.z }; };
 function tocar(e) {
-  if (!J.listo) return; if (juego.act) return juego.act.tap?.(e); if (J.modo === 'decorar') return elegir(null);
+  if (!J.listo) return; if (juego.act) return juego.act.tap?.(e); if (J.modo === 'viaje') return; if (J.modo === 'decorar') return elegir(null);
   rayo.setFromCamera(new T.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), W.cam);
   for (const h of rayo.intersectObjects(W.E.children, true)) {
-    const u = h.object.userData; if (h.object.isSprite) continue; if (u.perro) return U.mimar(u.perro.id) || (J.perro = u.perro.id, U.pintaCuidado()); let v = true; for (let o = h.object; o; o = o.parent) if (!o.visible && !u.caca) v = false; if (!v) continue;
-    if (u.caca) return U.limpiar(u.caca); if (u.persona?.pid) return U.tocarPersona(u.persona); if (u.mueble) return U.tocarMueble(u.mueble, h); if (u.muro) continue; if (u.suelo) return moverme(h.point.x, h.point.z); return;
+    const u = h.object.userData; if (h.object.isSprite) continue; if (u.perro && u.perro.g.visible) { const id = u.perro.id; if (red.visita || !S.datos['p:' + id]) { if (S.datos['p:' + id]) emitir('mimo', { id, ...posicion() }); u.perro.hacer('mimo', 2); return corazonesDe(u.perro); } } if (u.perro && !u.perro.g.visible) continue; if (u.perro) return U.mimar(u.perro.id) || (J.perro = u.perro.id, U.pintaCuidado()); let v = true; for (let o = h.object; o; o = o.parent) if (!o.visible && !u.caca) v = false; if (!v) continue;
+    if (u.caca) return U.limpiar(u.caca); if (u.persona?.pid) return U.tocarPersona(u.persona); if (u.mueble) return U.tocarMueble(u.mueble, h); if (J.lugar && (u.tesoro != null || u.hamaca || u.agua || h.object.parent)) { if (u.persona) return; return tocarLugar(h, u); } if (u.alto && Math.hypot(h.point.x + 5.1, h.point.z + 44.7) < 1.4) { W.enfocar(null); U.cuartos(); return moverme(...(W.escalera.abajo || [-3, 3])); } if (u.pileta) return moverme(6.5, 9.6, { nada: 1 }); if (u.muro || u.alto) continue; if (u.suelo) return moverme(h.point.x, h.point.z); return;
   }
 }
 /* ---------- bucle ---------- */
 let ant = 0; function cuadro(ms) {
-  requestAnimationFrame(cuadro); const t = ms / 1000, dt = Math.min(.05, t - ant); ant = t; if (intro.viva) return intro.cuadro?.(dt, t); mover(dt, t); W.moverMundo(t, dt); moverParticulas(dt); const a = juego.act; W.moverCam(dt, a?.fija); a?.cuadro?.(dt, t); W.ren.render(W.E, W.cam);
+  requestAnimationFrame(cuadro); const t = ms / 1000, dt = Math.min(.05, t - ant); ant = t; if (intro.viva) return intro.cuadro?.(dt, t); mover(dt, t); W.moverMundo(t, dt); moverParticulas(dt); const a = juego.act; moverLugar(dt, t); moverPalito(dt); W.moverCam(dt, a?.fija); a?.cuadro?.(dt, t); W.ren.render(W.E, W.cam);
 }
 function entrar() {
-  ponerPersona(yo()); document.body.dataset.modo = 'casa'; J.listo = true; U.arriba(); U.cuartos(); U.pintaCuidado(); U.acomodar(); latido(); const p = gente.get(yo());
+  ponerPersona(yo()); document.body.dataset.modo = 'casa'; J.listo = true; U.arriba(); U.cuartos(); U.pintaCuidado(); U.acomodar(); latido(); renovarAvisos(); const p = gente.get(yo());
   perros().filter(d => !d.dormido).forEach((d, i) => { const q = canes.get(d.id); q.ponerEn(-3 + i * 2, 4.8, 0); setTimeout(() => accion(d.id, 'saludar', { x: p.x + (i ? -.8 : .8), z: p.z + .5 }), 900 + i * 400); }); if (!perros().length) setTimeout(U.refugio, 900);
+}
+function visitar(f) {
+  const pid = red.visita.pid; red.visita.ficha = f; J.modo = 'casa'; document.body.dataset.modo = 'visita'; avisar('visita', { ...f, pid, x: 0, z: 12, propia: 1 }); J.listo = true; U.arriba(); U.pintaSalida(); W.enfocar(null); latido(); moverme(0, 9);
 }
 const quien = () => yo() && S.datos['j:' + yo()] ? entrar() : U.quienSos(entrar);
 (async () => {
@@ -50,9 +56,11 @@ const quien = () => yo() && S.datos['j:' + yo()] ? entrar() : U.quienSos(entrar)
   // la casa se carga mientras corre la introducción
   W.ren.render(W.E, W.cam); const [r] = await Promise.all([iniciar(), presentar(W.ren).catch(e => { console.error(e); intro.viva = false; })]); const abrir = () => setTimeout(() => { W.ren.render(W.E, W.cam); iris(true); }, 120); al('canal', latido);
   if (r === 'error' || r === 'noexiste') { document.querySelector('#cargando').innerHTML = (r === 'error' ? 'No se pudo conectar con la casa. Revisá internet.' : 'Ese link no abre ninguna casa. Pedí que te lo manden de nuevo.') + '<br><br><button class="b">Probar de nuevo</button>'; document.querySelector('#cargando button').onclick = () => location.reload(); return; }
+  if (r === 'visita') { avisar('cambio', Object.keys(S.datos)); document.body.dataset.modo = 'inicio'; abrir(); return red.visita.ficha ? visitar(red.visita.ficha) : U.editarPersona(null, null, f => visitar({ ...f, ps: [] })); }
   if (r === 'nueva') { S.datos = U.datosIniciales(); avisar('cambio', Object.keys(S.datos)); document.body.dataset.modo = 'inicio'; abrir(); return U.bienvenida(quien); }
   avisar('cambio', Object.keys(S.datos)); if (!yo() || !S.datos['j:' + yo()]) document.body.dataset.modo = 'inicio'; abrir(); quien();
 })();
-setInterval(latido, 8000); setInterval(() => { if (J.listo && J.modo === 'casa') U.pintaCuidado(); }, 4000);
+setInterval(latido, 8000); setInterval(() => { if (J.listo && J.modo === 'casa' && !red.visita) U.pintaCuidado(); }, 4000);
+addEventListener('hashchange', () => { if (/visita=|casa=/.test(location.hash) && !location.hash.includes(red.visita?.cod || red.codigo || '-')) location.reload(); });
 addEventListener('pagehide', () => emitir('chau', { pid: yo() }));
 window.casita = { J, W, S, canes, gente, muebles, red }; // para mirar desde la consola

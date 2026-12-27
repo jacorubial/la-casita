@@ -8,15 +8,24 @@ export const CUARTOS = {
   cocina: { n: 'Cocina', x0: 0, z0: 0, x1: 6, z1: 6 },
   dormi: { n: 'Dormitorio', x0: -6, z0: -6, x1: 0, z1: 0 },
   banio: { n: 'Baño', x0: 0, z0: -6, x1: 6, z1: 0 },
-  jardin: { n: 'Jardín', x0: -6, z0: 6, x1: 6, z1: 13 },
+  jardin: { n: 'Jardín', x0: -6, z0: 6, x1: 6, z1: 13, aire: 1 },
+  // ampliaciones: se abren cuando la casa las compra. El piso de arriba vive aparte (z cerca de -40)
+  patio: { n: 'Pileta', x0: 6, z0: 6, x1: 12.5, z1: 13, aire: 1, amp: 'pileta' },
+  estudio: { n: 'Estudio', x0: -6, z0: -46, x1: 0, z1: -40, alto: 1, amp: 'piso' }, suite: { n: 'Cuarto de arriba', x0: 0, z0: -46, x1: 6, z1: -40, alto: 1, amp: 'piso' },
+  balcon: { n: 'Balcón', x0: -6, z0: -40, x1: 6, z1: -36.5, aire: 1, alto: 1, amp: 'piso' },
 };
-export const cuartoEn = (x, z) => Object.keys(CUARTOS).find(k => { const c = CUARTOS[k]; return x >= c.x0 && x <= c.x1 && z >= c.z0 && z <= c.z1; });
+export const amp = { piso: false, pileta: false };
+export const abiertos = () => Object.keys(CUARTOS).filter(k => !CUARTOS[k].amp || amp[CUARTOS[k].amp]);
+export const esAlto = z => z < -20;
+export const cuartoEn = (x, z) => abiertos().find(k => { const c = CUARTOS[k]; return x >= c.x0 && x <= c.x1 && z >= c.z0 && z <= c.z1; });
+export const cuartoCerca = (x, z) => { let m, d = 1e9; for (const k of abiertos()) { const c = CUARTOS[k], q = Math.hypot(Math.max(c.x0 - x, 0, x - c.x1), Math.max(c.z0 - z, 0, z - c.z1)); if (q < d) { d = q; m = k; } } return m; };
 // Muros: eje perpendicular, dónde está, desde/hasta y sus puertas
 export const MUROS = [
   { e: 'x', en: -6, a: -6, b: 6, p: [] }, { e: 'x', en: 6, a: -6, b: 6, p: [] }, { e: 'z', en: -6, a: -6, b: 6, p: [] },
   { e: 'x', en: 0, a: -6, b: 6, p: [[2, 3.5], [-4, -2.5]] },
   { e: 'z', en: 0, a: -6, b: 6, p: [[-4, -2.5]] },
   { e: 'z', en: 6, a: -6, b: 6, p: [[-3.5, -2], [2, 3.5]] },
+  { e: 'x', en: -6, a: -46, b: -40, p: [] }, { e: 'x', en: 6, a: -46, b: -40, p: [] }, { e: 'z', en: -46, a: -6, b: 6, p: [] }, { e: 'x', en: 0, a: -46, b: -40, p: [[-42.5, -41]] }, { e: 'z', en: -40, a: -6, b: 6, p: [[-3.5, -2], [2, 3.5]] },
 ];
 const ALTO = 2.7, PUERTA = 2.1;
 
@@ -38,6 +47,23 @@ export function unir(p) {
   return mergeGeometries(gs);
 }
 export const matColor = new T.MeshLambertMaterial({ vertexColors: true });
+/* estaciones: nieve sobre lo que mira al cielo, hojas naranjas en otoño, piso mojado con lluvia */
+export const clima = { nieve: { value: 0 }, otono: { value: 0 }, lluvia: { value: 0 }, t: { value: 0 }, nublado: 0, adentro: false };
+const estacional = (m, pasto = 1) => { m.onBeforeCompile = s => {
+  Object.assign(s.uniforms, { uNieve: clima.nieve, uOtono: clima.otono, uLluvia: clima.lluvia });
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vNo; varying vec3 vPo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvNo = normalize(mat3(modelMatrix) * normal); vPo = (modelMatrix * vec4(position, 1.)).xyz;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vNo; varying vec3 vPo; uniform float uNieve, uOtono, uLluvia;
+    float hs(vec3 p) { return fract(sin(dot(p, vec3(12.98, 78.23, 37.7))) * 43758.5); } float rd(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(hs(i), hs(i + vec3(1,0,0)), f.x), mix(hs(i + vec3(0,1,0)), hs(i + vec3(1,1,0)), f.x), f.y), mix(mix(hs(i + vec3(0,0,1)), hs(i + vec3(1,0,1)), f.x), mix(hs(i + vec3(0,1,1)), hs(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+    { float verde = step(diffuseColor.r * 1.05, diffuseColor.g) * step(diffuseColor.b * 1.05, diffuseColor.g), bajo = step(vPo.y, .06), q = rd(vPo * 1.7);
+      vec3 hoja = mix(vec3(.72, .13, .02), vec3(.95, .5, .06), q); diffuseColor.rgb = mix(diffuseColor.rgb, mix(hoja, vec3(.62, .5, .12), bajo), verde * uOtono * mix(.92, .5, bajo));
+      diffuseColor.rgb *= 1. - uLluvia * .22 * smoothstep(.2, .8, vNo.y);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .92, 1.), uNieve * smoothstep(.15, .6, vNo.y + (q - .5) * .5)); }`); }; m.customProgramCacheKey = () => 'estacional'; return m; };
+export const matAfuera = estacional(new T.MeshLambertMaterial({ vertexColors: true }));
+export const pastoMat = estacional(new T.MeshLambertMaterial({ color: '#86c964' }));
+/** Agua con reflejos que se mueven. */
+export function matAgua(c = '#56c4e6', op = .88) { const m = new T.MeshLambertMaterial({ color: c, transparent: op < 1, opacity: op }); m.onBeforeCompile = s => { s.uniforms.uT = clima.t; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPo = (modelMatrix * vec4(position, 1.)).xyz;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPo; uniform float uT; float ca(vec2 p) { float v = 0.; for (int i = 0; i < 3; i++) { float f = float(i); p = mat2(.8, .6, -.6, .8) * p + vec2(uT * .13, f * 2.1); v += abs(sin(p.x + sin(p.y * 1.3 + uT * .7 + f)) * cos(p.y + cos(p.x * 1.1 - uT * .5))); } return pow(1. - v / 3., 7.); }`).replace('#include <color_fragment>', '#include <color_fragment>\n float cb = ca(vPo.xz * 2.6); diffuseColor.rgb += cb * .55; diffuseColor.a = min(1., diffuseColor.a + cb * .3);'); }; m.customProgramCacheKey = () => 'agua'; return m; }
 const poner = (g, x, y, z, o = {}) => {
   if (o.s) g.scale(...o.s); if (o.rx) g.rotateX(o.rx); if (o.rz) g.rotateZ(o.rz); if (o.ry) g.rotateY(o.ry);
   return g.translate(x, y, z);
@@ -109,7 +135,7 @@ function textura(tipo, dic, id) {
   const d = dic[id] || Object.values(dic)[0], k = tipo + id;
   if (!texCache[k]) {
     const t = new T.CanvasTexture(d.lienzo ??= lienzo(512, d.f)); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping;
-    t.anisotropy = 4; texCache[k] = new T.MeshLambertMaterial({ map: t });
+    t.anisotropy = 4; texCache[k] = tipo === 'j' ? estacional(new T.MeshLambertMaterial({ map: t })) : new T.MeshLambertMaterial({ map: t });
   }
   return texCache[k];
 }
@@ -125,9 +151,9 @@ export const LADOS = { n: [0, 1, 0], s: [0, -1, Math.PI], o: [1, 0, Math.PI / 2]
 function construir() {
   for (const k in CUARTOS) {
     const c = CUARTOS[k], w = c.x1 - c.x0, d = c.z1 - c.z0, m = new T.Mesh(plano(w, d, 2));
-    m.rotation.x = -Math.PI / 2; m.position.set((c.x0 + c.x1) / 2, k === 'jardin' ? .012 : .02, (c.z0 + c.z1) / 2);
+    m.rotation.x = -Math.PI / 2; m.position.set((c.x0 + c.x1) / 2, c.aire && !c.alto ? .012 : .02, (c.z0 + c.z1) / 2);
     m.receiveShadow = true; m.userData.suelo = k; suelos[k] = m; casa.add(m);
-    if (k === 'jardin') continue;
+    if (c.aire) continue;
     for (const lado in LADOS) {
       const [nx, nz, giro] = LADOS[lado], eje = nx ? 'x' : 'z', en = lado === 'n' ? c.z0 : lado === 's' ? c.z1 : lado === 'o' ? c.x0 : c.x1;
       const a = nx ? c.z0 : c.x0, b = nx ? c.z1 : c.x1, g = new T.Group(), mu = MUROS.find(q => q.e === eje && q.en === en), caras = [], solidos = [], altos = [], dintel = new T.Group(); g.add(dintel);
@@ -146,49 +172,66 @@ function construir() {
         altos.push(Ca(nx ? .12 : q - p + .1, .1, nx ? q - p + .1 : .12, '#ffffff', nx ? en + nx * .06 : (p + q) / 2, PUERTA, nx ? (p + q) / 2 : en + nz * .06, { r: .015 }));
       }
       tramo(u, b, 0, ALTO); g.add(malla(solidos)); if (altos.length) dintel.add(malla(altos)); casa.add(g);
-      const fuera = en === -6 && lado !== 's' || (lado === 'e' && en === 6) || (lado === 's' && en === 6);
+      const op = { n: 'z1', s: 'z0', o: 'x1', e: 'x0' }[lado], fuera = !Object.values(CUARTOS).some(q => q !== c && !q.aire && !q.alto === !c.alto && q[op] === en && (nx ? q.z0 < c.z1 && q.z1 > c.z0 : q.x0 < c.x1 && q.x1 > c.x0));
       muros.push({ cuarto: k, lado, g, dintel, caras, nx, nz, fuera, y: 0 });
     }
   }
   paisaje();
 }
 export const muroDe = (cuarto, lado) => muros.find(m => m.cuarto === cuarto && m.lado === lado);
+export const esPasto = k => !!CUARTOS[k].aire && !CUARTOS[k].alto;
 export function decorarCuarto(k, d = {}) {
-  suelos[k].material = textura(k === 'jardin' ? 'j' : 'p', k === 'jardin' ? PASTOS : PISOS, d.piso);
+  suelos[k].material = textura(esPasto(k) ? 'j' : 'p', esPasto(k) ? PASTOS : PISOS, d.piso || (k === 'patio' ? 'laja' : k === 'balcon' ? 'nogal' : undefined));
   muros.forEach(m => m.cuarto === k && m.caras.forEach(c => c.material = textura('w', PAREDES, d.pared)));
 }
-let nubes = [], hojasMov = [];
+let nubes = [], hojasMov = []; const sinPatio = [], conPatio = [], pisoAlto = new T.Group();
+export function ampliar(a) { Object.assign(amp, a); sinPatio.forEach(m => m.visible = !amp.pileta); conPatio.forEach(m => m.visible = amp.pileta); verPiso(v.alto); }
+/** Muestra la planta baja o el piso de arriba. */
+export function verPiso(alto) { v.alto = !!alto; for (const k in suelos) { const c = CUARTOS[k]; suelos[k].visible = !c.alto === !v.alto && (!c.amp || amp[c.amp]); } for (const m of muros) m.g.visible = !CUARTOS[m.cuarto].alto === !v.alto; conPatio.forEach(m => m.visible = amp.pileta && !v.alto); pisoAlto.visible = v.alto; afuera.position.set(0, v.alto ? -2.92 : 0, v.alto ? -40 : 0); iluminar(); }
 function paisaje() {
-  const suelo = new T.Mesh(new T.CircleGeometry(75, 48), new T.MeshLambertMaterial({ color: '#93cf6c' }));
+  const suelo = new T.Mesh(new T.CircleGeometry(75, 48), pastoMat);
   suelo.rotation.x = -Math.PI / 2; suelo.receiveShadow = true; afuera.add(suelo);
-  const p = [], blanco = '#fffaf0';
+  const p = [], blanco = '#fffaf0', ext = q => { const m = malla(q); m.material = matAfuera; return m; };
   // cerco del jardín, con entrada al frente
   const tabla = (x, z, ry) => p.push(Ca(.2, .72, .05, blanco, x, 0, z, { r: .02, ry }));
-  for (let z = 6.35; z < 13.2; z += .34) { tabla(-6.25, z, Math.PI / 2); tabla(6.25, z, Math.PI / 2); }
+  for (let z = 6.35; z < 13.2; z += .34) tabla(-6.25, z, Math.PI / 2);
   for (let x = -6.1; x < 6.2; x += .34) if (Math.abs(x) > .9) tabla(x, 13.25, 0);
-  for (const y of [.2, .48]) { for (const s of [-1, 1]) { p.push(Ca(.05, .08, 7, blanco, s * 6.29, y, 9.75), Ca(5.3, .08, .05, blanco, s * 3.6, y, 13.29)); } }
+  for (const y of [.2, .48]) { p.push(Ca(.05, .08, 7, blanco, -6.29, y, 9.75)); for (const s of [-1, 1]) { p.push(Ca(5.3, .08, .05, blanco, s * 3.6, y, 13.29)); } }
   // vereda y calle
   p.push(Ca(1.5, .02, 4, '#e6ddc9', 0, 0, 15.2, { r: .005 }), Ca(70, .025, 1.6, '#dcd6c8', 0, 0, 17.6, { r: .005 }), Ca(70, .02, 4, '#6e7480', 0, 0, 20.5, { r: .005 }));
   for (let x = -32; x < 33; x += 2.4) p.push(Ca(1.1, .025, .12, '#f6e9b0', x, 0, 20.5, { r: .005 }));
   // buzón
   p.push(Ci(.05, .05, .9, '#8a5a3a', 1.35, 0, 13.7), Ca(.34, .28, .5, '#e8584a', 1.35, .85, 13.7, { r: .1 }), Ca(.04, .2, .06, '#ffd34e', 1.55, 1, 13.6));
-  afuera.add(malla(p));
+  afuera.add(ext(p));
+  const lado = (x, extra) => { const q = [...extra]; for (let z = 6.35; z < 13.2; z += .34) q.push(Ca(.2, .72, .05, blanco, x, 0, z, { r: .02, ry: Math.PI / 2 })); for (const y of [.2, .48]) q.push(Ca(.05, .08, 7, blanco, x + .04, y, 9.75)); const m = ext(q); afuera.add(m); return m; };
+  sinPatio.push(lado(6.25, []));
+  const f = []; for (let x = 6.35; x < 12.8; x += .34) f.push(Ca(.2, .72, .05, blanco, x, 0, 13.25, { r: .02 }), Ca(.2, .72, .05, blanco, x, 0, 5.8, { r: .02 })); for (const y of [.2, .48]) f.push(Ca(6.6, .08, .05, blanco, 9.5, y, 13.29), Ca(6.6, .08, .05, blanco, 9.5, y, 5.76)); conPatio.push(lado(12.75, f));
+  // pileta grande
+  const pil = malla([Ca(5, .16, .4, '#fbf6ea', 9.3, 0, 7.55), Ca(5, .16, .4, '#fbf6ea', 9.3, 0, 11.65), Ca(.4, .16, 4.5, '#fbf6ea', 7, 0, 9.6), Ca(.4, .16, 4.5, '#fbf6ea', 11.6, 0, 9.6), Ca(4.3, .03, 3.8, '#2f9cc4', 9.3, 0, 9.6), ...[0, .28].map(x => Ci(.03, .03, .75, '#d9dee4', 7.05, .1, 9.2 + x)), Ca(.5, .06, 1.2, '#ee5a47', 9.3, .3, 7.3), Ca(.4, .2, .4, '#fff', 9.3, .12, 7.1), Ar(.36, .12, '#ff8fa8', 10.4, .17, 10.6, { rx: Math.PI / 2 }), Es(.18, '#ffd45e', 8.2, .24, 10.4)]), ag = new T.Mesh(plano(4.25, 3.75, 1), matAgua('#49bfe6', .8)); ag.rotation.x = -Math.PI / 2; ag.position.set(9.3, .12, 9.6); ag.receiveShadow = true; pil.userData.pileta = ag.userData.pileta = 1; pil.add(ag); casa.add(pil); conPatio.push(pil);
   const arbol = (x, z, e, c) => {
-    const g = malla([Ci(.14, .2, 1.3, '#8b5e3c', 0, 0, 0), Es(.95, c, 0, 1.9, 0), Es(.7, tono(c, .1), .5, 2.4, .2), Es(.65, tono(c, -.08), -.55, 2.2, -.1), Es(.55, tono(c, .18), 0, 2.85, .1)]);
-    g.position.set(x, 0, z); g.scale.setScalar(e); afuera.add(g); hojasMov.push(g);
+    const g = ext([Ci(.14, .2, 1.3, '#8b5e3c', 0, 0, 0), Es(.95, c, 0, 1.9, 0), Es(.7, tono(c, .1), .5, 2.4, .2), Es(.65, tono(c, -.08), -.55, 2.2, -.1), Es(.55, tono(c, .18), 0, 2.85, .1)]);
+    g.position.set(x, 0, z); g.scale.setScalar(e); afuera.add(g); hojasMov.push(g); if (x > 8 && z > 3 && z < 15) sinPatio.push(g);
   };
   [[-10, 9.5, 1.15, '#5fae57'], [-10.5, 2, 1.7, '#4f9f58'], [-9, -5, 1.4, '#72b953'], [-6, -11.5, 1.4, '#5fae57'], [1, -12, 1.6, '#4f9f58'], [7, -10, 1.5, '#7dbb4e'], [10.5, -4, 1.7, '#5fae57'], [9.5, 4, 1.35, '#f2a5b5'], [10, 10.5, 1.5, '#4f9f58'], [-14, -8, 2.1, '#4f9f58'], [15, -9, 2.2, '#5fae57'], [-15, 12, 1.7, '#7dbb4e'], [15.500, 14, 1.4, '#f2a5b5']].forEach(a => arbol(...a));
-  const q = [];
+  const q = [], qp = [];
   [[-7.600, 7, .5], [-7.4, 11.5, .6], [7.5, 7.4, .55], [7.6, 12.6, .5], [-3, 14.3, .4], [3.6, 14.2, .45]].forEach(([x, z, r]) => {
-    q.push(Es(r, '#6db65a', x, r * .55, z, { s: [1.2, .85, 1] }));
-    for (let i = 0; i < 7; i++) q.push(Es(.07, ['#ff8f8a', '#fff', '#ffd45e'][i % 3], x + Math.cos(i * 2.4) * r * .9, r * .55 + Math.sin(i * 1.7) * r * .4 + .2, z + Math.sin(i * 2.4) * r * .8));
+    const q0 = q; { const q = x > 6 ? qp : q0; q.push(Es(r, '#6db65a', x, r * .55, z, { s: [1.2, .85, 1] }));
+    for (let i = 0; i < 7; i++) q.push(Es(.07, ['#ff8f8a', '#fff', '#ffd45e'][i % 3], x + Math.cos(i * 2.4) * r * .9, r * .55 + Math.sin(i * 1.7) * r * .4 + .2, z + Math.sin(i * 2.4) * r * .8)); }
   });
+  { const m = ext(qp); afuera.add(m); sinPatio.push(m); }
   // casitas de los vecinos
   [[-20, -4, '#f4b28c', '#b5523f', .5], [-19, 9, '#a8d3dd', '#46708a', 1.2], [21, 2, '#f7dc8b', '#a5583c', -1.2], [20, -12, '#d8c3ea', '#6d5794', -.7], [-8, 27, '#f3bfc6', '#9a4a5a', 3.14], [9, 28, '#bfe0b0', '#4c7d58', 3.14]].forEach(([x, z, c, t, ry]) => {
-    const g = malla([Ca(5, 3, 4, c, 0, 0, 0, { r: .1 }), Ci(.01, 4, 2, t, 0, 3, 0, { n: 4, ry: .785, }), Ca(.9, 1.8, .1, t, 0, 0, 2.02), Ca(.9, .9, .1, '#fffbe6', -1.5, 1.2, 2.02), Ca(.9, .9, .1, '#fffbe6', 1.5, 1.2, 2.02), Ca(.5, 1.4, .5, t, 1.4, 3.6, -.5)]);
+    const g = ext([Ca(5, 3, 4, c, 0, 0, 0, { r: .1 }), Ci(.01, 4, 2, t, 0, 3, 0, { n: 4, ry: .785, }), Ca(.9, 1.8, .1, t, 0, 0, 2.02), Ca(.9, .9, .1, '#fffbe6', -1.5, 1.2, 2.02), Ca(.9, .9, .1, '#fffbe6', 1.5, 1.2, 2.02), Ca(.5, 1.4, .5, t, 1.4, 3.6, -.5)]);
     g.position.set(x, 0, z); g.rotation.y = ry; afuera.add(g);
   });
-  afuera.add(malla(q));
+  afuera.add(ext(q));
+  // planta baja vista desde arriba: frente con puerta y ventanas, y el techo que queda delante del balcón
+  const b = [Ca(12.3, 2.86, 12.3, '#f6e3b8', 0, -2.93, -40, { r: .04 }), Ca(12.7, .16, 2.9, '#ee5a47', 0, -.14, -35.2, { rx: .06 }), Ca(1.3, 2, .12, '#2f8f87', -2.7, -2.9, -33.82), Ca(1.3, 2, .12, '#2f8f87', 2.7, -2.9, -33.82)];
+  for (const x of [-5, 0, 5]) b.push(Ca(1.2, 1.1, .12, '#fff', x, -2.1, -33.84), Ca(1, .9, .14, '#8fd3f0', x, -2, -33.84)); for (const s of [-1, 1]) for (const z of [-43, -37.5]) b.push(Ca(.12, 1.1, 1.3, '#fff', s * 6.14, -2.1, z), Ca(.14, .9, 1.1, '#8fd3f0', s * 6.14, -2, z));
+  for (let x = -5.9; x <= 6; x += .42) b.push(Ca(.07, .8, .07, blanco, x, 0, -36.42)); b.push(Ca(12.1, .09, .14, '#b77b4b', 0, .8, -36.42)); for (const s of [-1, 1]) { for (let z = -39.8; z < -36.4; z += .42) b.push(Ca(.07, .8, .07, blanco, s * 5.95, 0, z)); b.push(Ca(.14, .09, 3.5, '#b77b4b', s * 5.95, .8, -38.2)); }
+  // hueco de la escalera
+  b.push(Ca(1.15, .03, 2.1, '#4a3427', -5.25, .02, -44.7), ...[0, 1, 2, 3, 4].map(i => Ca(1.05, .02, .3, '#c98f5c', -5.25, .036 - i * .001, -45.5 + i * .4)), ...[0, 1, 2, 3, 4, 5].map(i => Ca(.06, .8, .06, blanco, -4.62, 0, -45.7 + i * .4)), Ca(.1, .07, 2.15, '#b77b4b', -4.62, .8, -44.7));
+  { const m = malla(b); m.userData.alto = 1; pisoAlto.add(m); } pisoAlto.visible = false; casa.add(pisoAlto);
   for (let i = 0; i < 6; i++) {
     const n = new T.Mesh(unir([Es(1.3, '#fff', 0, 0, 0, { s: [1.3, .6, 1] }), Es(1, '#fff', 1.4, -.1, .2, { s: [1.2, .55, 1] }), Es(.9, '#fff', -1.4, -.15, 0, { s: [1.2, .5, 1] })]), new T.MeshLambertMaterial({ color: '#fff', emissive: '#8899aa', emissiveIntensity: .35 }));
     n.position.set(-40 + i * 15, 9 + i % 3 * 2, -26 - i % 2 * 9); afuera.add(n); nubes.push(n);
@@ -198,7 +241,7 @@ function paisaje() {
 /* ---------- luz según la hora ---------- */
 const sol = new T.DirectionalLight('#fff', 3), hemi = new T.HemisphereLight('#fff', '#b98', 2); E.add(sol, sol.target, hemi);
 sol.castShadow = true; sol.shadow.bias = -.0004; sol.shadow.normalBias = .03; sol.shadow.radius = 4;
-Object.assign(sol.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 60 });
+Object.assign(sol.shadow.camera, { left: -15, right: 15, top: 13, bottom: -13, near: 1, far: 60 });
 //        hora cielo     sol       int  hemi   int  altura
 const HORAS = [[0, '#1f2b52', '#8fa8ff', .75, '#7f93d8', 1.15], [5.5, '#33406e', '#a7b2ff', .8, '#8f9ddb', 1.2], [7, '#ffd9b8', '#ffdcb4', 1.9, '#fff1e4', 1.65], [9.5, '#a5dcf2', '#fff4e0', 2.25, '#f6faff', 1.75],
   [17, '#a5dcf2', '#fff1d6', 2.25, '#f6faff', 1.75], [19, '#ffcf9e', '#ffd3a0', 2.15, '#fff0e0', 1.65], [20.5, '#6a5a94', '#c8a4e8', 1.2, '#b7a3dc', 1.4], [22, '#232f59', '#8fa8ff', .8, '#8396da', 1.15], [24, '#1f2b52', '#8fa8ff', .75, '#7f93d8', 1.15]];
@@ -207,11 +250,12 @@ export const fijarHora = h => horaFija = h;
 const a1 = new T.Color(), b1 = new T.Color(), mez = (o, x, y, t) => o.copy(a1.set(x)).lerp(b1.set(y), t);
 E.background = new T.Color('#a5dcf2'); E.fog = new T.Fog('#a5dcf2', 45, 95);
 function iluminar() {
-  const f = new Date(), h = horaFija ?? f.getHours() + f.getMinutes() / 60, i = HORAS.findIndex(q => q[0] > h), [A, B] = [HORAS[i - 1], HORAS[i]], t = (h - A[0]) / (B[0] - A[0]);
+  const f = new Date(), h = clima.adentro ? 12 : horaFija ?? f.getHours() + f.getMinutes() / 60, i = HORAS.findIndex(q => q[0] > h), [A, B] = [HORAS[i - 1], HORAS[i]], t = (h - A[0]) / (B[0] - A[0]);
   mez(E.background, A[1], B[1], t); E.fog.color.copy(E.background); mez(sol.color, A[2], B[2], t); sol.intensity = A[3] + (B[3] - A[3]) * t;
   mez(hemi.color, A[4], B[4], t); hemi.intensity = A[5] + (B[5] - A[5]) * t; hemi.groundColor.set('#cdb9a4');
   noche = Math.min(1, Math.max(0, h < 12 ? (7 - h) / 1.5 : (h - 18.7) / 1.5));
-  const k = Math.max(-1, Math.min(1, (h - 13) / 7)); sol.position.set(-9 + k * 3, 17, 11 - Math.abs(k) * 3);
+  const k = Math.max(-1, Math.min(1, (h - 13) / 7)), z = v.alto ? -40 : 0; sol.position.set(-9 + k * 3, 17, 11 - Math.abs(k) * 3 + z); sol.target.position.set(1.5, 0, z);
+  const g = clima.adentro ? 0 : Math.max(clima.lluvia.value, clima.nublado); mez(E.background, '#' + E.background.getHexString(), noche > .5 ? '#1c2338' : '#8fa3b4', g * .75); E.fog.color.copy(E.background); sol.intensity *= 1 - g * .6; hemi.intensity *= 1 - g * .12;
 }
 // lámparas: cantidad fija de luces reales, se reparten entre las que están prendidas
 const focos = Array.from({ length: 5 }, () => { const l = new T.PointLight('#ffd39a', 0, 7, 1.6); E.add(l); return l; });
@@ -224,13 +268,16 @@ export function repartirLuces(ls) { // ls: [{x,y,z,c,f}]
 export const v = { az: .62, el: .72, d: 34, o: new T.Vector3(0, 0, 3), cuarto: null, libre: true, corr: 0 };
 const w = { az: .62 + .5, el: .5, d: 50, o: new T.Vector3(0, 0, 3) };
 export function enfocar(k) {
-  v.cuarto = k; const c = CUARTOS[k], alto = cam.aspect < 1;
+  v.cuarto = k; const c = CUARTOS[k], alto = cam.aspect < 1; const va = !!c?.alto; if (va !== !!v.alto) { verPiso(va); w.o.z += va ? -40 : 40; }
   if (!c) { v.o.set(0, 0, alto ? 2 : 3); v.d = alto ? Math.min(66, 31 / cam.aspect + 4) : 33; v.el = .75; }
-  else { v.o.set((c.x0 + c.x1) / 2, .6, (c.z0 + c.z1) / 2); v.d = alto ? Math.min(40, 15 / cam.aspect + 1) : 19.5; v.el = .62; if (k === 'jardin' && !alto) v.d = 21; }
+  else { v.o.set((c.x0 + c.x1) / 2, .6, (c.z0 + c.z1) / 2); v.d = alto ? Math.min(40, 15 / cam.aspect + 1) : 19.5; v.el = .62; if (c.aire && !alto) v.d = 21; if (k === 'balcon') { v.d += alto ? 4 : 0; v.o.z -= 1.6; } }
   v.d0 = v.d;
 }
+export const fuera = { lugar: null }; // en la plaza o la playa
+const camLibre = fija => { if (fija) return; const c = Math.cos(w.el) * w.d; cam.position.set(w.o.x + Math.sin(w.az) * c, w.o.y + Math.sin(w.el) * w.d, w.o.z + Math.cos(w.az) * c); cam.lookAt(w.o); };
+export const saltarCam = () => { for (const q of ['az', 'el', 'd']) w[q] = v[q]; w.o.copy(v.o); };
 export function moverCam(dt, fija) {
-  const k = 1 - Math.exp(-dt * 6); for (const q of ['az', 'el', 'd']) w[q] += (v[q] - w[q]) * k; w.o.lerp(v.o, k); E.fog.near = w.d + 14; E.fog.far = w.d + 62;
+  const k = 1 - Math.exp(-dt * 6); for (const q of ['az', 'el', 'd']) w[q] += (v[q] - w[q]) * k; w.o.lerp(v.o, k); E.fog.near = w.d + 14; E.fog.far = w.d + 62; if (fuera.lugar) return camLibre(fija);
   if (!fija) {
     const c = Math.cos(w.el) * w.d; cam.position.set(w.o.x + Math.sin(w.az) * c, w.o.y + Math.sin(w.el) * w.d, w.o.z + Math.cos(w.az) * c); cam.lookAt(w.o);
   }
@@ -251,48 +298,62 @@ export function iniciarMundo(canvas) {
   ren = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   ren.setPixelRatio(Math.min(devicePixelRatio, 2)); ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap;
   sol.shadow.mapSize.setScalar(innerWidth < 700 ? 1536 : 2048);
-  construir(); for (const k in CUARTOS) decorarCuarto(k); iluminar(); setInterval(iluminar, 20000);
+  construir(); for (const k in CUARTOS) decorarCuarto(k); ampliar({}); iluminar(); setInterval(iluminar, 20000);
 }
 export { iluminar };
+export const luces = { sol, hemi };
 export function moverMundo(t, dt) {
-  nubes.forEach((n, i) => { n.position.x += dt * (.25 + i * .04); if (n.position.x > 48) n.position.x = -48; });
+  clima.t.value = t; nubes.forEach((n, i) => { n.position.x += dt * (.25 + i * .04); if (n.position.x > 48) n.position.x = -48; });
   hojasMov.forEach((a, i) => { a.rotation.z = Math.sin(t * .8 + i) * .018; a.rotation.x = Math.cos(t * .6 + i * 2) * .012; });
 }
 
-/* ---------- caminar: grilla de medio metro ---------- */
-const GX = 24, GZ = 38, cel = (x, z) => [Math.floor((x + 6) * 2), Math.floor((z + 6) * 2)], centro = (i, j) => [i / 2 - 5.75, j / 2 - 5.75];
-const ocupado = new Uint8Array(GX * GZ);
+/* ---------- caminar: grilla de medio metro, una por piso ---------- */
+const PL = [{ x0: -6, z0: -6, X: 37, Z: 38 }, { x0: -6, z0: -46, X: 24, Z: 19 }]; for (const p of PL) p.o = new Uint8Array(p.X * p.Z);
+const cel = (p, x, z) => [Math.floor((x - p.x0) * 2), Math.floor((z - p.z0) * 2)], centro = (p, i, j) => [i / 2 + p.x0 + .25, j / 2 + p.z0 + .25];
+export const escalera = { abajo: null, arriba: [-3.9, -44.3] };
 export function ocupar(rects) { // rects: [{x,z,w,d,r}]
-  ocupado.fill(0);
-  for (const q of rects) for (let j = 0; j < GZ; j++) for (let i = 0; i < GX; i++) {
-    const [x, z] = centro(i, j), dx = x - q.x, dz = z - q.z, c = Math.cos(q.r), s = Math.sin(q.r);
-    if (Math.abs(dx * c - dz * s) < q.w / 2 + .08 && Math.abs(dx * s + dz * c) < q.d / 2 + .08) ocupado[j * GX + i] = 1;
+  const fijos = [{ x: 9.3, z: 9.6, w: 5, d: 4.6, r: 0 }, { x: -5.2, z: -44.7, w: 1.3, d: 2.3, r: 0 }];
+  for (const p of PL) for (let j = 0; j < p.Z; j++) for (let i = 0; i < p.X; i++) {
+    const [x, z] = centro(p, i, j); p.o[j * p.X + i] = !cuartoEn(x, z) || [...rects, ...fijos].some(q => { const dx = x - q.x, dz = z - q.z, c = Math.cos(q.r), s = Math.sin(q.r); return Math.abs(dx * c - dz * s) < q.w / 2 + .08 && Math.abs(dx * s + dz * c) < q.d / 2 + .08; }) ? 1 : 0;
   }
 }
-const cruza = (i, j, a, b) => { // ¿hay muro entre dos celdas vecinas?
-  const [x, z] = centro(i, j), [X, Z] = centro(a, b);
+const cruza = (P, i, j, a, b) => { // ¿hay muro entre dos celdas vecinas?
+  const [x, z] = centro(P, i, j), [X, Z] = centro(P, a, b);
   return MUROS.some(m => { const [p, q, u] = m.e === 'x' ? [x, X, z] : [z, Z, x]; return (p - m.en) * (q - m.en) < 0 && u > m.a && u < m.b && !m.p.some(([c, d]) => u > c && u < d); });
 };
-const libre = (i, j) => i >= 0 && j >= 0 && i < GX && j < GZ && !ocupado[j * GX + i];
-const paso = (i, j, a, b) => a >= 0 && b >= 0 && a < GX && b < GZ && (!ocupado[b * GX + a] || ocupado[j * GX + i]) && !cruza(i, j, a, b);
-export function camino(x0, z0, x1, z1) {
-  const lim = (q, m) => Math.max(0, Math.min(m - 1, q)); let [i0, j0] = cel(x0, z0), [i1, j1] = cel(x1, z1); i0 = lim(i0, GX); j0 = lim(j0, GZ); i1 = lim(i1, GX); j1 = lim(j1, GZ);
-  const ini = j0 * GX + i0, dist = new Map([[ini, 0]]), de = new Map(), cola = [[0, ini]]; let mejor = ini, md = 1e9;
+const libre = (p, i, j) => i >= 0 && j >= 0 && i < p.X && j < p.Z && !p.o[j * p.X + i];
+const paso = (p, i, j, a, b) => a >= 0 && b >= 0 && a < p.X && b < p.Z && (!p.o[b * p.X + a] || p.o[j * p.X + i]) && !cruza(p, i, j, a, b);
+const piso = z => PL[esAlto(z) ? 1 : 0];
+/** Lista de puntos para llegar. Un punto con tercer valor es la escalera (se pasa de piso). */
+export function camino(x0, z0, x1, z1, lugar) {
+  if (lugar) return rodear(lugar, x0, z0, x1, z1);
+  if (esAlto(z0) !== esAlto(z1)) { const [a, b] = esAlto(z0) ? [escalera.arriba, escalera.abajo || [-3, 3]] : [escalera.abajo || [-3, 3], escalera.arriba]; return [...camino(x0, z0, ...a), [...b, 1], ...camino(...b, x1, z1)]; }
+  const p = piso(z0), G = p.X, lim = (q, m) => Math.max(0, Math.min(m - 1, q)); let [i0, j0] = cel(p, x0, z0), [i1, j1] = cel(p, x1, z1); i0 = lim(i0, G); j0 = lim(j0, p.Z); i1 = lim(i1, G); j1 = lim(j1, p.Z);
+  const ini = j0 * G + i0, dist = new Map([[ini, 0]]), de = new Map(), cola = [[0, ini]]; let mejor = ini, md = 1e9;
   while (cola.length) {
     let k = 0; for (let q = 1; q < cola.length; q++) if (cola[q][0] < cola[k][0]) k = q;
-    const [, n] = cola.splice(k, 1)[0], i = n % GX, j = (n / GX) | 0, h = Math.hypot(i - i1, j - j1);
-    if (h < md && (libre(i, j) || n === ini)) { md = h; mejor = n; } if (!h) break;
+    const [, n] = cola.splice(k, 1)[0], i = n % G, j = (n / G) | 0, h = Math.hypot(i - i1, j - j1);
+    if (h < md && (libre(p, i, j) || n === ini)) { md = h; mejor = n; } if (!h) break;
     for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if (a || b) {
-      const I = i + a, J = j + b; if (a && b ? !(paso(i, j, I, j) && paso(i, j, i, J) && paso(I, j, I, J) && paso(i, J, I, J)) : !paso(i, j, I, J)) continue;
-      const m = J * GX + I, c = dist.get(n) + (a && b ? 1.414 : 1); if (c < (dist.get(m) ?? 1e9)) { dist.set(m, c); de.set(m, n); cola.push([c + Math.hypot(I - i1, J - j1), m]); }
+      const I = i + a, J = j + b; if (a && b ? !(paso(p, i, j, I, j) && paso(p, i, j, i, J) && paso(p, I, j, I, J) && paso(p, i, J, I, J)) : !paso(p, i, j, I, J)) continue;
+      const m = J * G + I, c = dist.get(n) + (a && b ? 1.414 : 1); if (c < (dist.get(m) ?? 1e9)) { dist.set(m, c); de.set(m, n); cola.push([c + Math.hypot(I - i1, J - j1), m]); }
     }
   }
-  const r = []; for (let n = mejor; n !== ini; n = de.get(n)) r.unshift(centro(n % GX, (n / GX) | 0));
+  const r = []; for (let n = mejor; n !== ini; n = de.get(n)) r.unshift(centro(p, n % G, (n / G) | 0));
   if (md === 0 && r.length) r[r.length - 1] = [x1, z1];
   return r;
 }
-export function lugarLibre(k) {
-  const c = CUARTOS[k]; for (let q = 0; q < 60; q++) { const x = c.x0 + .4 + Math.random() * (c.x1 - c.x0 - .8), z = c.z0 + .4 + Math.random() * (c.z1 - c.z0 - .8); if (libre(...cel(x, z))) return [x, z]; }
+/* en la plaza y la playa se camina derecho, rodeando los obstáculos redondos */
+export const LUG = {}; // nombre: {x, z: medio tamaño, obs: [[x,z,r]]}
+function rodear(l, x0, z0, x1, z1) {
+  const L = LUG[l] || { x: 9, z: 7, obs: [] }; x1 = Math.max(-L.x, Math.min(L.x, x1)); z1 = Math.max(-L.z, Math.min(L.z, z1)); const r = [];
+  for (const [x, z, q] of L.obs) { const d = Math.hypot(x1 - x, z1 - z); if (d < q + .3) { const k = (q + .35) / (d || 1); x1 = x + (d ? x1 - x : 1) * k; z1 = z + (z1 - z) * k; } }
+  const dx = x1 - x0, dz = z1 - z0, D = dx * dx + dz * dz || 1; for (const [x, z, q] of L.obs) { const t = ((x - x0) * dx + (z - z0) * dz) / D; if (t <= .02 || t >= .98) continue; const px = x0 + dx * t - x, pz = z0 + dz * t - z, d = Math.hypot(px, pz); if (d < q + .25) { const k = q + .5, n = Math.sqrt(D), ux = d > .05 ? px / d : -dz / n, uz = d > .05 ? pz / d : dx / n; r.push([x + ux * k, z + uz * k, 0, t]); } }
+  return [...r.sort((a, b) => a[3] - b[3]).map(q => [q[0], q[1]]), [x1, z1]];
+}
+export function lugarLibre(k, lugar) {
+  if (lugar) { const L = LUG[lugar]; for (let q = 0; q < 30; q++) { const x = (Math.random() * 2 - 1) * L.x * .8, z = (Math.random() * 2 - 1) * L.z * .8; if (!L.obs.some(o => Math.hypot(o[0] - x, o[1] - z) < o[2] + .4)) return [x, z]; } return [0, 3]; }
+  const c = CUARTOS[k]; for (let q = 0; q < 60; q++) { const x = c.x0 + .4 + Math.random() * (c.x1 - c.x0 - .8), z = c.z0 + .4 + Math.random() * (c.z1 - c.z0 - .8); if (estaLibre(x, z)) return [x, z]; }
   return [(c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2];
 }
-export const estaLibre = (x, z) => libre(...cel(x, z));
+export const estaLibre = (x, z) => { const p = piso(z); return libre(p, ...cel(p, x, z)); };

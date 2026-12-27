@@ -8,14 +8,20 @@ import { valor, perro as dato, cuidar, yo } from './cuidado.js';
 import { suena } from './sonido.js';
 const PI = Math.PI, rayo = new T.Raycaster(), $ = s => document.querySelector(s);
 export const juego = { act: null };
-const ocupar = (p, b, q) => { p.ocupado = b ? 'yo' : null; emitir('ocupa', { id: p.id, b, x: p.x, z: p.z, q }); };
-const cartel = (t, k = 0) => { $('#jt').textContent = t; $('#jb').style.width = Math.min(100, k * 100) + '%'; };
-function empezar(modo, o) { J.modo = modo; juego.act = o; document.body.dataset.modo = modo; $('#jx').textContent = o.salir || 'Terminar'; avisar('modo'); }
+export const ocupar = (p, b, q) => { p.ocupado = b ? 'yo' : null; emitir('ocupa', { id: p.id, b, x: p.x, z: p.z, q }); };
+export const cartel = (t, k = 0) => { $('#jt').textContent = t; $('#jb').style.width = Math.min(100, k * 100) + '%'; };
+export function empezar(modo, o) { J.modo = modo; juego.act = o; document.body.dataset.modo = modo; $('#jx').textContent = o.salir || 'Terminar'; avisar('modo'); }
 export function terminar() { const a = juego.act; if (!a) return; juego.act = null; J.modo = 'casa'; document.body.dataset.modo = 'casa'; a.fin(); W.enfocar(a.cuarto ?? null); avisar('modo'); }
 const n2 = e => new T.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
 const golpe = (e, o) => { rayo.setFromCamera(n2(e), W.cam); return rayo.intersectObject(o, true).filter(h => h.object.visible); };
 export const enPiso = (e, y = 0) => { rayo.setFromCamera(n2(e), W.cam); const v = new T.Vector3(); return rayo.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), -y), v); };
 
+/** Esconde la casa y muestra una escena aparte. Devuelve cómo volver. */
+export function escena(G, adentro) {
+  W.clima.adentro = !!adentro;  W.verPiso(false); J.aparte = 1; const ocultas = [W.casa, W.afuera, capa], ge = W.E.children.filter(o => o.type === 'Group' && !ocultas.includes(o) && o.visible); [...ocultas, ...ge].forEach(o => o.visible = false); W.E.add(G);
+  W.iluminar();
+  return () => { J.aparte = 0; W.clima.adentro = false; W.iluminar(); G.removeFromParent(); G.traverse(m => m.geometry?.dispose()); [...ocultas, ...ge].forEach(o => o.visible = true); };
+}
 /* ---------- baño ---------- */
 const tina = W.malla([W.Ci(.62, .5, .42, '#b77b4b', 0, .02), W.Ci(.63, .615, .05, '#e2b04e', 0, .3), W.Ci(.54, .51, .05, '#e2b04e', 0, .08), W.Ci(.57, .57, .02, '#a8def0', 0, .425)]); tina.visible = false; W.E.add(tina);
 export async function baniar(id) {
@@ -62,9 +68,8 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------- paseo: esquivar y juntar huesitos ---------- */
 export function pasear(id) {
-  const d = dato(id), G = new T.Group(), p = new Perro(d), h = new Persona(S.datos['j:' + yo()]?.av || {}), real = canes.get(id); ocupar(real, true); real.g.visible = false; W.E.add(G); G.add(p.g, h.g); p.feliz = 1; p.ensuciar(real.mugre);
-  const ocultas = [W.casa, W.afuera, capa, ...[...canes.values()].map(q => q.g)], vis = ocultas.map(o => o.visible); const ge = W.E.children.filter(o => o.type === 'Group' && !ocultas.includes(o) && o !== G && o.visible); [...ocultas, ...ge].forEach(o => o.visible = false);
-  const piso = new T.Mesh(new T.PlaneGeometry(80, 120), new T.MeshLambertMaterial({ color: '#8fd06a' })), senda = new T.Mesh(new T.PlaneGeometry(4.4, 120), new T.MeshLambertMaterial({ color: '#ecd9b0' })); piso.rotation.x = senda.rotation.x = -PI / 2; senda.position.y = .01; piso.receiveShadow = senda.receiveShadow = true; piso.position.z = senda.position.z = -30; G.add(piso, senda);
+  const d = dato(id), G = new T.Group(), p = new Perro(d), h = new Persona(S.datos['j:' + yo()]?.av || {}), real = canes.get(id); ocupar(real, true); const restaurar = escena(G); G.add(p.g, h.g); p.feliz = 1; p.ensuciar(real.mugre);
+  const piso = new T.Mesh(new T.PlaneGeometry(80, 120), W.pastoMat), senda = new T.Mesh(new T.PlaneGeometry(4.4, 120), new T.MeshLambertMaterial({ color: '#ecd9b0' })); piso.rotation.x = senda.rotation.x = -PI / 2; senda.position.y = .01; piso.receiveShadow = senda.receiveShadow = true; piso.position.z = senda.position.z = -30; G.add(piso, senda);
   const { Ca, Ci, Es, Cp, Ar } = W, lado = [
     c => [Ci(.14, .2, 1.3, '#8b5e3c'), Es(1, c, 0, 2, 0), Es(.7, W.tono(c, .12), .4, 2.6, .2)], c => [Ca(3, 2.4, 3, ['#f4b28c', '#a8d3dd', '#f7dc8b', '#d8c3ea'][c.length + c.charCodeAt(2) & 3]), Ci(.01, 2.5, 1.4, '#a5583c', 0, 2.4, 0, { n: 4, ry: PI / 4 }), Ca(.7, 1.3, .1, '#fffbe6', 0, 0, 1.5)],
     () => [Ca(1.3, .07, .45, '#7fb77e', 0, .42, 0), Ca(1.3, .3, .05, '#7fb77e', 0, .6, -.2), Ca(.08, .42, .4, '#33343f', -.5), Ca(.08, .42, .4, '#33343f', .5)], c => [Es(.55, c, 0, .35, 0, { s: [1.3, .8, 1] }), Es(.08, '#fff', .2, .75, .2), Es(.08, '#ff8fa8', -.2, .72, .25)], () => [Ci(.06, .08, 2.6, '#454a5c'), Es(.2, '#ffe9ad', 0, 2.7)]];
@@ -85,7 +90,7 @@ export function pasear(id) {
       const a = correa.geometry.attributes.position; a.setXYZ(0, h.x - Math.sign(h.x - p.x) * .2, .62, .62); a.setXYZ(1, (h.x + p.x) / 2, .42, .3); a.setXYZ(2, p.x, p.alto * p.q.e + .16, -.12); a.needsUpdate = true;
       W.cam.position.set(p.x * .35, W.cam.aspect < 1 ? 5 : 3.9, W.cam.aspect < 1 ? 11 : 7.6); W.cam.lookAt(p.x * .45, .7, -3.5); cartel(`Tocá izquierda o derecha para esquivar. Huesitos: ${puntos}`, t / DURA); if (t > DURA) { listo(); terminar(); }
     },
-    fin() { G.removeFromParent(); G.traverse(m => m.geometry?.dispose()); ocultas.forEach((o, i) => o.visible = vis[i]); ge.forEach(o => o.visible = true); real.g.visible = true; ocupar(real, false); if (t > 8 && t <= DURA) listo(); }
+    fin() { restaurar(); ocupar(real, false); if (t > 8 && t <= DURA) listo(); }
   };
   function listo() { const k = Math.min(1, t / DURA); cuidar(id, { paseo: 100 * k, diversion: 30 * k, energia: -14 * k, agua: -10 * k, limpieza: -6 * golpes }, { mision: k > .9 ? 'paseo' : null, texto: `sacó a pasear a ${dato(id).nombre}`, premio: Math.min(60, puntos) }); }
   empezar('paseo', est); cartel('¡A pasear!', 0);

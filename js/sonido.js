@@ -33,3 +33,6 @@ export function musica(b) {
     while (prox < c.currentTime + .4) { const a = AC[(paso >> 3) % 4], i = paso % 8, o = { en: mus }; if (!i) a.forEach(f => tono(f / 2, prox, 2.9, { ...o, w: 'triangle', v: .1, at: .2 })); tono(a[[0, 2, 1, 3, 2, 1, 3, 2][i]], prox, .7, { ...o, v: .12 }); if (Math.random() < .38) tono(ME[(Math.random() * 6) | 0], prox + (Math.random() < .3 ? .18 : 0), .9, { ...o, v: .1 }); prox += .37; paso++; }
   }, 120);
 }
+/* clima */
+let llu; export function lluviaSuena(k) { if (!c) return; if (!llu) { if (!k) return; const s = c.createBufferSource(), b = c.createBiquadFilter(); s.buffer = ruido; s.loop = true; b.type = 'lowpass'; b.frequency.value = 1500; llu = c.createGain(); llu.gain.value = 0; s.connect(b).connect(llu).connect(sal); s.start(); } llu.gain.linearRampToValueAtTime(son.fx ? k * .07 : 0, c.currentTime + .6); }
+export const trueno = () => { if (c && son.fx && !document.hidden) try { const t = c.currentTime; soplo(t, 2.4, 110, .8, .5, 'lowpass'); soplo(t + .25, 1.7, 80, .6, .5, 'lowpass'); } catch {} };

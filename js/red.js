@@ -2,7 +2,7 @@
 // Modo "nube": Supabase (guardado + avisos en vivo). Modo "local": solo este dispositivo.
 import { CONFIG } from './config.js';
 export const S = { datos: {}, monedas: 0, ver: 0 };
-export const red = { modo: 'local', codigo: '', enLinea: true, instalada: false };
+export const red = { modo: 'local', codigo: '', enLinea: true, instalada: false, visita: null };
 export const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), b => b.toString(36).padStart(2, '0')).join('').slice(0, 12);
 const oyentes = {};
 export const al = (ev, f) => (oyentes[ev] ??= []).push(f);
@@ -11,7 +11,7 @@ export const mem = {
   get(k, d = null) { try { const v = localStorage.getItem('casita-' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { v == null ? localStorage.removeItem('casita-' + k) : localStorage.setItem('casita-' + k, JSON.stringify(v)); } catch {} },
 };
-let desfase = 0, sb, canal, bc, cola = { c: {}, m: 0 }, enVuelo = null, tempo, intentos = 0;
+let vis, hayVisita = -1e9, relojV, desfase = 0, sb, canal, bc, cola = { c: {}, m: 0 }, enVuelo = null, tempo, intentos = 0;
 export const ahora = () => Date.now() + desfase;
 
 /* ---- cambios ---- */
@@ -29,6 +29,7 @@ function reemplazar(d) {
 const ponerMonedas = n => { if (n !== S.monedas) { S.monedas = n; avisar('monedas', n); } };
 /** Guarda cambios {clave: valor | null para borrar} y suma/resta monedas. */
 export function guardar(c, monedas = 0) {
+  if (red.visita) return; // de visita no se toca nada
   c = structuredClone(c); aplicar(c);
   if (monedas) ponerMonedas(Math.max(0, S.monedas + monedas));
   if (red.modo === 'local') { mem.set('local', { datos: S.datos, monedas: S.monedas }); bc?.postMessage({ t: 'cambios', c, n: S.monedas }); return; }
@@ -76,7 +77,8 @@ async function traer(forzar) {
 
 /* ---- mensajes en vivo ---- */
 export function emitir(t, d = {}) {
-  const m = { ...d, t };
+  if (red.visita) { if (/^(yo|gesto|chau|mimo)$/.test(t)) vis?.state === 'joined' && vis.send({ type: 'broadcast', event: 'v', payload: { ...d, t, ...red.visita.ficha, pid: red.visita.pid } }); return; }
+  const m = { ...d, t }; if (t !== 'cambios' && vis?.state === 'joined' && performance.now() - hayVisita < 40000) vis.send({ type: 'broadcast', event: 'm', payload: m });
   if (red.modo === 'local') bc?.postMessage(m);
   else if (canal?.state === 'joined') canal.send({ type: 'broadcast', event: 'm', payload: m });
 }
@@ -87,6 +89,28 @@ function recibir(m) {
   if (m.v === S.ver + 1 && !enVuelo) { S.ver = m.v; aplicar(m.c); ponerMonedas(Math.max(0, m.n + cola.m)); }
   else if (m.v > S.ver) traer();
 }
+/* canal de visitas: los de la casa cuentan lo que pasa (m), la visita solo avisa dónde está (v) */
+
+async function canalVisitas(cod, soyVisita) {
+  vis = sb.channel('casita-v-' + await hash('visita:' + cod), { config: { broadcast: { self: false } } });
+  if (soyVisita) vis.on('broadcast', { event: 'm' }, x => x.payload?.t && x.payload.t !== 'cambios' && avisar('msj', x.payload));
+  else vis.on('broadcast', { event: 'v' }, x => { hayVisita = performance.now(); avisar('visita', x.payload); });
+  if (soyVisita) vis.on('broadcast', { event: 'v' }, x => avisar('visita', x.payload));
+  vis.subscribe(e => e === 'SUBSCRIBED' && avisar('canal'));
+}
+export const faltaBase = e => e?.code === 'PGRST202';
+const visitaDelLink = () => (location.hash.match(/visita=([a-f0-9]{32})/) || [])[1];
+export async function linkVisita() { const c = await rpc('casita_visita_link', { p_codigo: red.codigo }); if (!vis) await canalVisitas(c); if (S.datos.vis !== 1) guardar({ vis: 1 }); return location.origin + location.pathname + '#visita=' + c; }
+const abrirVisitas = async () => { if (S.datos.vis && !vis && red.modo === 'nube') try { await canalVisitas(await rpc('casita_visita_link', { p_codigo: red.codigo })); } catch {} };
+al('cambio', ks => { if (ks.includes('vis')) abrirVisitas(); });
+async function traerVisita(cod) { try { const r = await rpc('casita_visitar', { p_visita: cod, p_version: S.ver }); if (r?.datos) { S.ver = r.version; reemplazar(r.datos); } conexion(true); } catch { conexion(false); } }
+export const irAMiCasa = () => { location.hash = mem.get('codigo') ? 'casa=' + mem.get('codigo') : ''; location.reload(); };
+/* fotos del álbum: se piden de a tandas y quedan en memoria */
+const fotos = {}, pedidas = new Set(), esperan = []; let relojF;
+export function verFoto(id) { return fotos[id] ??= new Promise(f => { pedidas.add(id); esperan.push([id, f]); clearTimeout(relojF); relojF = setTimeout(async () => { const ids = [...pedidas], es = esperan.splice(0); pedidas.clear(); for (let i = 0; i < ids.length; i += 12) { const t = ids.slice(i, i + 12); let r = {}; try { const { data, error } = await (red.visita ? sb.rpc('casita_visita_fotos', { p_visita: red.visita.cod, p_ids: t }) : sb.rpc('casita_fotos_ver', { p_codigo: red.codigo, p_ids: t })); if (error) throw error; r = data || {}; } catch {} es.filter(e => t.includes(e[0])).forEach(([k, f]) => { if (!r[k]) delete fotos[k]; f(r[k] || null); }); } }, 40); }); }
+export async function subirFoto(img) { if (red.modo !== 'nube') throw Error('sin nube'); const id = uid(); if (!await rpc('casita_foto_guardar', { p_codigo: red.codigo, p_id: id, p_img: img })) throw Error('sin casa'); fotos[id] = Promise.resolve(img); return id; }
+export const borrarFoto = id => rpc('casita_foto_borrar', { p_codigo: red.codigo, p_id: id });
+export const avisarBase = (f, a) => rpc(f, { p_codigo: red.codigo, ...a });
 async function hash(s) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('canal:' + s));
   return Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('').slice(0, 40);
@@ -108,6 +132,13 @@ export async function iniciar() {
   let falla = null;
   if (CONFIG.url && window.supabase) {
     sb = window.supabase.createClient(CONFIG.url, CONFIG.clave, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'casita-sin-sesion' } });
+    const vc = visitaDelLink();
+    if (vc) try {
+      const r = await rpc('casita_visitar', { p_visita: vc, p_version: 0 }); if (!r) return 'noexiste';
+      red.modo = 'nube'; red.instalada = true; red.visita = { cod: vc, pid: 'v-' + uid(), ficha: null }; S.ver = r.version; S.datos = r.datos; const mio = mem.get('codigo');
+      if (mio) try { const q = await rpc('casita_abrir', { p_codigo: mio, p_version: 0 }), j = q?.datos?.['j:' + mem.get('yo')]; if (j) red.visita.ficha = { n: j.n, av: j.av, ps: Object.keys(q.datos).filter(k => k.startsWith('p:')).slice(0, 2).map(k => { const { raza, nombre, collar, ropa, corte, tinte, xp } = q.datos[k]; return { raza, nombre, collar, ropa, corte, tinte, xp }; }) }; } catch {}
+      await canalVisitas(vc, true); relojV = setInterval(() => document.hidden || traerVisita(vc), 12000); return 'visita';
+    } catch (e) { console.warn(e); return 'error'; }
     const cod = codigoDelLink() || mem.get('codigo');
     try {
       const r = await rpc('casita_abrir', { p_codigo: cod || 'prueba-de-conexion', p_version: 0 });
@@ -116,7 +147,7 @@ export async function iniciar() {
         red.modo = 'nube'; red.codigo = cod; mem.set('codigo', cod);
         const p = mem.get('copia-' + cod.slice(0, 6))?.cola; if (p) cola = { c: p.c || {}, m: p.m || 0 };
         S.ver = r.version; S.monedas = Math.max(0, r.monedas + cola.m); reemplazar(r.datos);
-        ponerLink(); await conectarCanal(); vaciar(); return 'casa';
+        ponerLink(); await conectarCanal(); vaciar(); abrirVisitas(); return 'casa';
       }
       if (codigoDelLink()) return 'noexiste';
     } catch (e) {

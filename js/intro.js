@@ -40,7 +40,7 @@ function armar() {
   const puerta = new T.Group(); puerta.position.set(-.57, .07, 0); puerta.add(malla([Ca(1.14, 1.5, .09, '#2f8f87', .57, 0, 0), Ca(.8, .5, .11, '#46a79f', .57, .85, 0), Ca(.8, .55, .11, '#46a79f', .57, .15, 0), Es(.055, '#f3c64f', 1, .75, .08)])); e.add(puerta);
   const nubes = [[-7, 7.5, -16, 1.1], [6, 8.6, -18, 1.3], [0, 10.5, -20, .9]].map(([x, y, z, k]) => { const m = malla([Es(1.3, '#fff', 0, 0, 0, { s: [1.3, .6, 1] }), Es(1, '#fff', 1.4, -.1, .2, { s: [1.2, .55, 1] }), Es(.9, '#fff', -1.4, -.15, 0, { s: [1.2, .5, 1] })], false); m.position.set(x, y, z); m.scale.setScalar(k); e.add(m); return m; });
   const humo = Array.from({ length: 5 }, () => { const m = new T.Mesh(new T.SphereGeometry(.24, 12, 9), new T.MeshLambertMaterial({ color: '#fff', transparent: true })); e.add(m); return m; });
-  const perro = new Perro({ id: 'intro', raza: 'beagle', collar: '#ee5a47' }); perro.feliz = 1; perro.ensuciar(0); perro.avanzar = () => {}; e.add(perro.g);
+  const perro = new Perro({ id: 'intro', raza: 'beagle', collar: '#ee5a47', xp: 999 }); perro.feliz = 1; perro.ensuciar(0); perro.avanzar = () => {}; e.add(perro.g);
   return { e, puerta, nubes, humo, perro, cam: new T.PerspectiveCamera(34, 1, .08, 90) };
 }
 /** Muestra la introducción. Termina con la pantalla tapada, lista para que aparezca el juego. */
