@@ -1,4 +1,5 @@
 // Perros y personas: modelos, animaciones y movimiento.
+import { ROPA, vestir, vestirPerro, SOMBREROS } from './ropa.js';
 import * as T from 'three';
 import { E, Es, Ci, Cp, Ar, Ca, malla, unir, camino, tono, matColor } from './mundo.js';
 const N = '#2b2530', PI = Math.PI;
@@ -60,11 +61,7 @@ export function pelaje(piezas, L, D = 62) { const m = new T.InstancedMesh(unir(p
 export const PELAJES = { natural: 'Natural', corto: 'Cortito', esponjoso: 'Esponjoso', leon: 'León', cresta: 'Cresta' };
 /** 0 recién llegado, 1 adulto. Crece con el cuidado. */
 export const XP_ADULTO = 320, edad = d => Math.min(1, (d.xp ?? 999) / XP_ADULTO), ETAPAS = ['Cachorro', 'Jovencito', 'Adulto'], etapa = d => edad(d) < .35 ? 0 : edad(d) < 1 ? 1 : 2;
-export const ROPA = {
-  panuelo: { n: 'Pañuelo rojo', p: 60, sitio: 'cuello' }, monio: { n: 'Moño', p: 70, sitio: 'cuello' }, bufanda: { n: 'Bufanda', p: 90, sitio: 'cuello' }, flores: { n: 'Collar de flores', p: 90, sitio: 'cuello' },
-  gorro: { n: 'Gorro de lana', p: 80, sitio: 'cabeza' }, cumple: { n: 'Bonete de cumple', p: 60, sitio: 'cabeza' }, corona: { n: 'Corona', p: 200, sitio: 'cabeza' }, navidad: { n: 'Gorro navideño', p: 80, sitio: 'cabeza' }, boina: { n: 'Boina', p: 90, sitio: 'cabeza' },
-  lentes: { n: 'Lentes de sol', p: 100, sitio: 'ojos' }, capa: { n: 'Capa de superhéroe', p: 150, sitio: 'lomo' }, remera: { n: 'Remera a rayas', p: 120, sitio: 'lomo' },
-};
+export { ROPA };
 export class Perro extends Ser {
   constructor(d) {
     super(); this.id = d.id; this.t = Object.fromEntries(['by', 'brx', 'hrx', 'hry', 'hrz', 'pd', 'pt', 'roll', 'lz', 'hy'].map(k => [k, 0])); this.meneo = 1; this.pest = 2; this.mugre = 0; this.armar(d);
@@ -128,7 +125,8 @@ export class Perro extends Ser {
     if (ro.cuello === 'monio') cuerpo.add(malla([Es(.03, '#3a5bb0', 0, fy, fz + .02), ...[-1, 1].map(s => Es(.06, '#4a76d8', s * .07, fy, fz + .01, { s: [1.1, .8, .5], rz: s * .2 }))]));
     if (ro.cuello === 'bufanda') { cu.add(malla([Ar(r * .72, .055, '#3f8f8a'), Ar(r * .73, .056, '#f5cf5d', 0, 0, 0, { arco: .7 })])); cuerpo.add(malla([Ca(.085, .2, .035, '#3f8f8a', .05, fy - .2, fz + .01), Ca(.087, .04, .037, '#f5cf5d', .05, fy - .17, fz + .01)])); }
     if (ro.cuello === 'flores') cu.add(malla(Array.from({ length: 12 }, (_, i) => Es(.045, ['#ff8fa8', '#ffd45e', '#fff', '#a98bd0'][i % 4], Math.sin(i * .5236) * r * .76, Math.cos(i * .5236) * r * .76, 0, { s: [1, 1, .7] }))));
-    const P = { gorro: [Es(.17, '#3d5a94', 0, 0, 0, { s: [1, .8, 1] }), Ar(.155, .032, '#f0f3fa', 0, .0, 0, { rx: PI / 2 }), Es(.045, '#f0f3fa', 0, .155)], cumple: [Ci(.004, .09, .22, '#f0a3b5', 0, 0, 0), Ar(.07, .01, '#f5cf5d', 0, .05, 0, { rx: PI / 2 }), Ar(.045, .01, '#6aa9d8', 0, .11, 0, { rx: PI / 2 }), Es(.03, '#f5cf5d', 0, .23)],
+    const VP = vestirPerro(ro, { r, l, rulos: q.rulos }); if (VP.cu.length) cu.add(malla(VP.cu)); if (VP.cuerpo.length) cuerpo.add(malla(VP.cuerpo)); if (VP.ojos) { const m = malla(VP.ojos); m.position.set(0, .06, S * 1.02); H.add(m); }
+    const P = VP.cabeza || { gorro: [Es(.17, '#3d5a94', 0, 0, 0, { s: [1, .8, 1] }), Ar(.155, .032, '#f0f3fa', 0, .0, 0, { rx: PI / 2 }), Es(.045, '#f0f3fa', 0, .155)], cumple: [Ci(.004, .09, .22, '#f0a3b5', 0, 0, 0), Ar(.07, .01, '#f5cf5d', 0, .05, 0, { rx: PI / 2 }), Ar(.045, .01, '#6aa9d8', 0, .11, 0, { rx: PI / 2 }), Es(.03, '#f5cf5d', 0, .23)],
       corona: [Ci(.1, .095, .06, '#f3c64f'), ...Array.from({ length: 6 }, (_, i) => Ci(.002, .035, .07, '#f3c64f', Math.sin(i * 1.047) * .085, .055, Math.cos(i * 1.047) * .085)), Es(.018, '#e8584a', 0, .035, .1)], navidad: [Ar(.13, .038, '#fff', 0, .01, 0, { rx: PI / 2 }), Ci(.02, .13, .22, '#d93c3c', 0, 0, 0), Es(.05, '#fff', .02, .24, 0)], boina: [Es(.17, '#6b4a3a', 0, .02, .02, { s: [1.1, .35, 1.1] }), Ci(.01, .01, .04, '#6b4a3a', 0, .07, .02)] }[ro.cabeza];
     if (P) { const m = malla(P); m.position.set(0, q.rulos ? .235 : .165, -.02); m.rotation.x = -.12; H.add(m); }
     if (ro.ojos === 'lentes') { const m = malla([...[-1, 1].map(s => Es(.058, '#1c1c26', s * .075, 0, 0, { s: [1.05, .85, .3] })), Ca(.06, .015, .015, '#1c1c26', 0, .005, .005), ...[-1, 1].map(s => Ca(.01, .012, .17, '#1c1c26', s * .14, 0, -.08, { ry: s * .22 }))]); m.position.set(0, .06, S * .98); H.add(m); }
@@ -189,22 +187,22 @@ export class Persona extends Ser {
   constructor(d) { super(); this.t = { b: 0, bi: 0, y: 0, l: 0, incl: 0 }; this.armar(d); }
   armar(d) {
     const firma = JSON.stringify(d); if (firma === this.firma) return; this.firma = firma; this.d = d; this.g.clear();
-    const piel = d.piel || PIELES[1], pelo = d.pelo || CABELLOS[1], ropa = d.ropa || '#6aa9d8', pan = d.pantalon || '#3d5a94', k = d.corte || 'corto';
+    const piel = d.piel || PIELES[1], pelo = d.pelo || CABELLOS[1], ropa = d.ropa || '#6aa9d8', pan = d.pantalon || '#3d5a94', sombrero = SOMBREROS.includes(d.cabeza), k = d.corte === 'gorra' && d.cabeza ? 'corto' : d.corte || 'corto';
     const R = this.raiz = new T.Group(); this.g.add(R); const C = this.cuerpo = new T.Group(); C.position.y = .5; R.add(C);
-    C.add(malla([Cp(.17, .1, ropa, 0, .27, 0, { s: [1, 1, .8] }), Ci(.17, .184, .21, ropa, 0, .045, 0, { s: [1, 1, .82], n: 40 }), Ar(.176, .009, tono(ropa, -.08), 0, .05, 0, { rx: PI / 2, s: [1, .82, 1] }), Es(.158, pan, 0, .02, 0, { s: [1, .62, .8] }), Ci(.06, .07, .08, piel, 0, .43)]));
+    const V = vestir(d, piel, ropa, pan); C.add(malla(V.torso)); this.falda = V.falda && malla(V.falda); if (this.falda) C.add(this.falda);
     const H = this.cabeza = new T.Group(); H.position.y = .7; C.add(H); const L = tono(pelo, .1);
     const p = [Es(.23, piel, 0, 0, 0, { s: [1, .98, .95] }), Es(.03, tono(piel, -.1), 0, -.025, .222), ...[-1, 1].flatMap(s => [Es(.045, piel, s * .225, -.01, 0), Es(.027, N, s * .085, .015, .205, { s: [1, 1.35, .6] }), Es(.009, '#fff', s * .085 + .009, .032, .222), Es(.035, '#f49a94', s * .135, -.055, .178, { s: [1.1, .65, .4] }), Cp(.007, .04, L, s * .085, .085, .203, { rz: PI / 2 + s * .15 })]), Ar(.045, .009, '#a5483f', 0, -.065, .2, { rz: PI, arco: PI })];
     p.push(Es(.247, pelo, 0, .05, -.04, { s: [1, .93, .95] }));
-    if (k !== 'gorra') p.push(Es(.1, pelo, -.1, .17, .13, { s: [1.2, .7, .8] }), Es(.1, L, .06, .18, .13, { s: [1.3, .7, .8] }));
-    if (k === 'corto') p.push(Es(.08, L, .0, .25, .06, { s: [1.5, .7, 1] }));
+    if (k !== 'gorra' && !sombrero) p.push(Es(.1, pelo, -.1, .17, .13, { s: [1.2, .7, .8] }), Es(.1, L, .06, .18, .13, { s: [1.3, .7, .8] }));
+    if (k === 'corto' && !sombrero) p.push(Es(.08, L, .0, .25, .06, { s: [1.5, .7, 1] }));
     if (k === 'largo' || k === 'melena') { const h = k === 'largo' ? 1 : .55; p.push(Es(.23, pelo, 0, -.1 - h * .13, -.1, { s: [1, .7 + h * .75, .55] }), ...[-1, 1].map(s => Es(.075, pelo, s * .2, -.07 - h * .1, .015, { s: [.8, 1.3 + h * 1.4, 1] }))); }
-    if (k === 'rodete') p.push(Es(.11, L, 0, .3, -.05), Ar(.06, .02, ropa, 0, .23, -.04, { rx: PI / 2 }));
-    if (k === 'rulos') for (let i = 0; i < 22; i++) { const a = i * 2.4, y = .22 - i * .017; p.push(Es(.085, i % 2 ? pelo : L, Math.sin(a) * .21, y, Math.cos(a) * .19 - .06)); }
+    if (k === 'rodete' && !sombrero) p.push(Es(.11, L, 0, .3, -.05), Ar(.06, .02, ropa, 0, .23, -.04, { rx: PI / 2 }));
+    if (k === 'rulos') for (let i = 0; i < 22; i++) { const a = i * 2.4, y = .22 - i * .017; if (sombrero && y > .06) continue; p.push(Es(.085, i % 2 ? pelo : L, Math.sin(a) * .21, y, Math.cos(a) * .19 - .06)); }
     if (k === 'colita') p.push(Es(.05, ropa, 0, .12, -.26), Es(.09, pelo, 0, -.03, -.32, { s: [.9, 2.1, .9] }));
     if (k === 'gorra') p.push(Es(.255, ropa, 0, .085, -.02, { s: [1, .8, 1] }), Es(.17, tono(ropa, -.2), 0, .09, .2, { s: [1, .13, .95] }));
-    H.add(malla(p)); H.scale.setScalar(1.08);
-    this.brazos = [-1, 1].map(s => { const o = new T.Group(); o.position.set(s * .185, .34, 0); o.add(malla([Cp(.05, .1, ropa, s * .015, -.06, 0), Cp(.04, .16, piel, s * .02, -.17, 0), Es(.05, piel, s * .02, -.28, 0)])); C.add(o); return o; });
-    this.piernas = [-1, 1].map(s => { const o = new T.Group(); o.position.set(s * .085, .5, 0); o.add(malla([Cp(.062, .28, pan, 0, -.2, 0), Es(.075, '#fff', 0, -.45, .03, { s: [1, .65, 1.45] })])); R.add(o); return o; });
+    p.push(...V.cabeza); H.add(malla(p)); H.scale.setScalar(1.08);
+    this.brazos = [-1, 1].map(s => { const o = new T.Group(); o.position.set(s * .185, .34, 0); o.add(malla(V.brazo(s))); C.add(o); return o; });
+    this.piernas = [-1, 1].map(s => { const o = new T.Group(); o.position.set(s * .085, .5, 0); o.add(malla(V.pierna(s))); R.add(o); return o; });
     R.traverse(m => m.userData.persona = this);
   }
   update(dt, t) {
@@ -215,7 +213,8 @@ export class Persona extends Ser {
     const bai = q && p === 'baila';
     this.raiz.position.y = o.y + Math.abs(s(f)) * .03 * tr + (bai ? Math.abs(s(t * 6)) * .08 : 0); this.raiz.rotation.y = bai ? s(t * 3) * .5 : 0; this.raiz.rotation.z = bai ? s(t * 6) * .07 : 0;
     this.cuerpo.rotation.x = o.incl + this.vel * .035; this.cuerpo.scale.y = 1 + s(t * 2.2 + this.fase) * .006;
-    this.piernas.forEach((a, i) => { a.rotation.x = s(f + i * PI) * .75 * tr + o.l + (o.y < -.1 && !o.l ? 0 : 0); });
+    this.piernas.forEach((a, i) => { a.rotation.x = s(f + i * PI) * (this.d.prenda === 'gala' ? .3 : .75) * tr + o.l + (o.y < -.1 && !o.l ? 0 : 0); });
+    if (this.falda) { const se = Math.min(1, -o.l / 1.45); this.falda.scale.set(1, 1 - se * .62, 1 + se * .35); this.falda.position.z = se * .06; }
     this.brazos.forEach((a, i) => { a.rotation.x = -s(f + i * PI) * .65 * tr + (i ? o.b : o.bi) + (bai ? s(t * 6 + i * PI) * .5 : 0); a.rotation.z = (i ? 1 : -1) * .12 + (i && p === 'saluda' && q ? s(t * 9) * .35 : 0); });
     this.cabeza.rotation.set(-o.incl * .6, q ? s(t * .4 + this.fase) * .16 : 0, bai ? s(t * 6) * .12 : 0);
   }
