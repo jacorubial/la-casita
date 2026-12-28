@@ -91,7 +91,6 @@ export const faltaBase = e => e?.code === 'PGRST202';
 /* fotos del álbum: se piden de a tandas y quedan en memoria */
 const fotos = {}, pedidas = new Set(), esperan = []; let relojF;
 export function verFoto(id) { return fotos[id] ??= new Promise(f => { pedidas.add(id); esperan.push([id, f]); clearTimeout(relojF); relojF = setTimeout(async () => { const ids = [...pedidas], es = esperan.splice(0); pedidas.clear(); for (let i = 0; i < ids.length; i += 12) { const t = ids.slice(i, i + 12); let r = {}; try { const { data, error } = await sb.rpc('casita_fotos_ver', { p_codigo: red.codigo, p_ids: t }); if (error) throw error; r = data || {}; } catch {} es.filter(e => t.includes(e[0])).forEach(([k, f]) => { if (!r[k]) delete fotos[k]; f(r[k] || null); }); } }, 40); }); }
-export async function subirFoto(img) { if (red.modo !== 'nube') throw Error('sin nube'); const id = uid(); if (!await rpc('casita_foto_guardar', { p_codigo: red.codigo, p_id: id, p_img: img })) throw Error('sin casa'); fotos[id] = Promise.resolve(img); return id; }
 export const borrarFoto = id => rpc('casita_foto_borrar', { p_codigo: red.codigo, p_id: id });
 export const avisarBase = (f, a) => rpc(f, { p_codigo: red.codigo, ...a });
 async function hash(s) {

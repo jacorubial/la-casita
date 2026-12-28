@@ -1,6 +1,6 @@
 // Pantallas nuevas: salir, álbum, colecciones, ampliar, clima, fechas y avisos.
 import * as W from './mundo.js';
-import { S, red, guardar, mem, ahora, uid, verFoto, subirFoto, borrarFoto, faltaBase, avisarBase, al, link } from './red.js';
+import { S, red, guardar, mem, ahora, verFoto, borrarFoto, faltaBase, avisarBase, al, link } from './red.js';
 import { CONFIG } from './config.js';
 import * as C from './cuidado.js';
 import { MUEBLES } from './muebles.js';
@@ -22,13 +22,10 @@ export function salir(d) {
 }
 export function jugar(d) { abrir(`<h2>¿A qué jugamos?</h2><div class="lista">${item('pelota', '', 'diversion', 'Tirarle la pelota', 'En el jardín')}${item('agility', '', 'truco', 'Pista de agility', 'Saltar vallas y ganar medallas')}</div>`, { f: { pelota() { cerrar(); pelota(d.id); }, agility() { if (C.valor(d, 'energia') < 12) return aviso(`${d.nombre} está muy cansado para saltar.`); cerrar(); agility(d.id); } } }); }
 /* ---------- álbum ---------- */
-const achicar = c => { const r = 4 / 3, w = c.width, h = c.height, W2 = w / h > r ? h * r : w, H2 = w / h > r ? h : w / r, q = document.createElement('canvas'); q.width = 640; q.height = 480; q.getContext('2d').drawImage(c, (w - W2) / 2, (h - H2) / 2, W2, H2, 0, 0, 640, 480); let k = .8, u; do { u = q.toDataURL('image/jpeg', k); k -= .1; } while (u.length > 138000 && k > .2); return u; };
-export function fotoLista(canvas) { // se llama justo después de sacar la foto
-  const chica = achicar(canvas), u = canvas.toDataURL('image/jpeg', .92); abrir(`<h2>¡Foto!</h2><img class="foto" src="${u}" alt="Foto de la casita"><div class="bts"><button class="b" data-a="album">Guardar en el álbum</button><a class="b cl" href="${u}" download="casita.jpg">Bajarla</a></div>`, { clase: 'ancho', f: { async album(_, b) { b.disabled = true; try { const id = await subirFoto(chica); guardar({ ['f:' + id]: { q: C.yo(), t: ahora() }, ...C.sumar('foto') }); suena('nivel'); album(); } catch (e) { b.disabled = false; if (faltaBase(e)) abrir(FALTA); else aviso(red.modo !== 'nube' ? 'El álbum necesita que la casa esté conectada.' : /lleno/.test(e?.message) ? 'El álbum está lleno. Borrá alguna foto primero.' : 'No se pudo guardar la foto. Probá de nuevo.'); } } } });
-}
-const fotosDe = () => Object.keys(S.datos).filter(k => k.startsWith('f:')).sort((a, b) => S.datos[b].t - S.datos[a].t), fecha = t => new Date(t).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
+export const fotosDe = () => Object.keys(S.datos).filter(k => k.startsWith('f:')).sort((a, b) => S.datos[b].t - S.datos[a].t);
+const fecha = t => new Date(t).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
 export function album() {
-  const fs = fotosDe(); abrir(`<h2>Álbum de recuerdos</h2>${fs.length ? `<div class="album">${fs.map((k, i) => `<button data-a="ver" data-v="${esc(k)}" style="rotate:${(i % 3 - 1) * 1.1}deg"><img alt="Foto del ${fecha(S.datos[k].t)}" data-foto="${esc(k.slice(2))}"><small>${fecha(S.datos[k].t)}</small></button>`).join('')}</div>` : '<p>Todavía no hay fotos. Saquen una con el botón de la cámara, en casa, en la plaza o en la playa, y guárdenla acá.</p>'}`, { clase: 'ancho', f: { ver: verUna } }); llenar();
+  const fs = fotosDe(); abrir(`<h2>Álbum de recuerdos</h2>${fs.length ? `<div class="album">${fs.map((k, i) => `<button data-a="ver" data-v="${esc(k)}" style="rotate:${(i % 3 - 1) * 1.1}deg"><img alt="Foto del ${fecha(S.datos[k].t)}" data-foto="${esc(k.slice(2))}"><small>${fecha(S.datos[k].t)}</small></button>`).join('')}</div>` : '<p>Ya no quedan fotos guardadas.</p>'}`, { clase: 'ancho', f: { ver: verUna } }); llenar();
 }
 const llenar = () => document.querySelectorAll('#dlg [data-foto]').forEach(async i => { const u = await verFoto(i.dataset.foto); if (u) i.src = u; });
 function verUna(k) { const f = S.datos[k]; if (!f) return album(); const id = k.slice(2), pues = [...muebles.values()].find(o => o.d.foto === id); abrir(`<h2>${fecha(f.t)}</h2><img class="foto" data-foto="${esc(id)}" alt=""><p>La sacó ${esc(S.datos['j:' + f.q]?.n || 'alguien')}.</p><div class="bts">${pues ? '' : '<button class="b" data-a="colgar">Colgarla en la pared</button>'}<button class="b cl" data-a="volver">Volver</button><button class="b cl" data-a="borrar">Borrar</button></div>`, { clase: 'ancho', f: { volver: album, colgar() { const cu = W.v.cuarto; if (!cu || W.CUARTOS[cu].aire) W.enfocar('living'); for (let i = 0; i < 40; i++) W.moverCam(.05); cerrar(); if (comprar('foto', { foto: id })) { cuartos(); avisarDecorar(); } }, async borrar(_, b) { if (!b.dataset.si) { b.dataset.si = 1; b.textContent = '¿Seguro? Tocá otra vez'; return; } b.disabled = true; try { await borrarFoto(id); guardar({ [k]: null, ...(pues ? { ['m:' + pues.id]: null } : {}) }); } catch { aviso('No se pudo borrar. Probá de nuevo.'); } album(); } } }); llenar(); }

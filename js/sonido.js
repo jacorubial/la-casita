@@ -20,7 +20,7 @@ const F = {
   ladrido: (t, k = 1) => { for (const q of [0, .19]) { tono(480 * k, t + q, .12, { w: 'sawtooth', a: 190 * k, v: .16 }); soplo(t + q, .09, 900 * k, .3, 1.5); } }, llanto: (t, k = 1) => tono(700 * k, t, .5, { a: 420 * k, v: .1 }),
   comer: t => { for (let i = 0; i < 9; i++) soplo(t + i * .3 + Math.random() * .06, .07, 1700 + Math.random() * 900, .3, 2); }, beber: t => { for (let i = 0; i < 10; i++) tono(420 + Math.random() * 90, t + i * .26, .07, { a: 800, v: .1 }); },
   burbuja: t => tono(380 + Math.random() * 500, t, .08, { a: 1300, v: .07 }), agua: t => soplo(t, .25, 2600, .12, .6), sacudir: t => { for (let i = 0; i < 9; i++) soplo(t + i * .08, .07, 1300, .22, 1); },
-  mimo: t => { tono(660, t, .16, { v: .08 }); tono(880, t + .09, .2, { v: .08 }); }, tirar: t => soplo(t, .22, 1200, .2, .8), pique: t => tono(230, t, .1, { a: 130, v: .22 }), choque: t => { tono(160, t, .2, { w: 'square', a: 80, v: .1 }); soplo(t, .12, 500, .3); }, foto: t => { soplo(t, .04, 4000, .4); soplo(t + .09, .05, 2600, .3); }, regar: t => { for (let i = 0; i < 6; i++) soplo(t + i * .13, .14, 3600, .08, .7); }
+  mimo: t => { tono(660, t, .16, { v: .08 }); tono(880, t + .09, .2, { v: .08 }); }, tirar: t => soplo(t, .22, 1200, .2, .8), pique: t => tono(230, t, .1, { a: 130, v: .22 }), choque: t => { tono(160, t, .2, { w: 'square', a: 80, v: .1 }); soplo(t, .12, 500, .3); }, regar: t => { for (let i = 0; i < 6; i++) soplo(t + i * .13, .14, 3600, .08, .7); }
 };
 export function suena(n, k) { if (c && son.fx) try { F[n]?.(c.currentTime + .01, k); } catch {} }
 export function fx(b) { son.fx = b; mem.set('fx', b); }
