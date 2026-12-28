@@ -127,7 +127,6 @@ async function moverPersona(p, x, z, o) {
   if (m?.def.seat) { const w = Math.max(0, m.def.w / 2 - .45), r = m.d.r * PI / 2, u = Math.max(-w, Math.min(w, o.u || 0)); p.g.position.set(m.d.x + Math.cos(r) * u + Math.sin(r) * .12, 0, m.d.z - Math.sin(r) * u + Math.cos(r) * .12); p.quieto = r; p.asiento = m.def.seat; p.enAsiento = 1; p.hacer('sentado', 1e9); p.quieto = r; }
   if (o.mira) p.mirar(...o.mira); if (o.pose) p.hacer(o.pose, o.s || 2.5).then(() => {}), o.mira && p.mirar(...o.mira); return true;
 }
-export function gesto(q, seg = 2.6) { const p = miPersona(); if (!p) return; emitir('gesto', { pid: yo(), q, seg, x: p.x, z: p.z }); mostrarGesto(p, q, seg); }
 function mostrarGesto(p, q, seg) { p.cortar(); p.enAsiento = 0; const { x, z } = p; if (q === 'corazon') { soltar('corazon', x, 1.5, z, 7, { vy: .9 }); suena('mimo'); return p.hacer('saluda', 1.4); } if (q === 'baila') soltar('nota', x, 1.4, z, 5); p.hacer(q, seg); }
 export async function abrazar(pid) {
   const o = gente.get(pid), p = miPersona(); if (!o || !p) return; if (!await moverme(o.x + (p.x > o.x ? .75 : -.75), o.z)) return;
@@ -185,7 +184,7 @@ export function retratar(clave, hacer, o = {}) {
 }
 export const fotoMueble = (t, c) => retratar(t + c, () => armarMueble(t, c), MUEBLES[t].pared ? { ang: [.35, .12] } : MUEBLES[t].plano ? { ang: [.5, .8] } : {});
 export const fotoPerro = (d, cara) => retratar('p' + JSON.stringify([d.raza, d.collar, d.ropa, d.corte, d.tinte, cara, cara ? 0 : Math.round(Math.min(320, d.xp ?? 999) / 80)]), () => { const p = new Perro(d); p.feliz = .9; p.crecer(cara ? 1 : p.edad); p.ensuciar(0); p.pest = 9; p.t.hrx = .03; p.update(.001, .4); p.lengua.visible = true; return cara ? { g: p.g, sobre: p.cabeza } : p.g; }, cara ? { ang: [.42, .1], zoom: .92 } : { ang: [.75, .2] });
-const ENCUADRE = { prenda: [.5, 1.04], abajo: [0, .62], pies: [0, .3], cabeza: [.9, 1.75], cara: [.98, 1.42], extra: [.38, 1.45] };
+const ENCUADRE = { prenda: [.5, 1.04], abajo: [0, .62], pies: [0, .3], cabeza: [.9, 1.75], cara: [.98, 1.42], rostro: [.9, 1.52], extra: [.38, 1.45] };
 /** zona: acerca la foto a la parte que se está eligiendo */
 export const fotoPersona = (av, zona) => retratar('h' + JSON.stringify([av, zona]), () => { const p = new Persona(av); p.update(.001, 0); if (!zona) return p.g; const [a, b] = ENCUADRE[zona], c = new T.Mesh(new T.BoxGeometry(.42, b - a, .3), new T.MeshBasicMaterial({ visible: false })); c.position.y = (a + b) / 2; p.g.add(c); return { g: p.g, sobre: c }; }, { ang: [zona === 'extra' && /mochila|capa|alas/.test(av.extra) ? 2.6 : zona === 'pies' ? .6 : .3, zona === 'pies' ? .35 : .1], zoom: .95 });
 al('cambio', () => { const n = Object.keys(fotos); if (n.length > 400) n.slice(0, 200).forEach(k => delete fotos[k]); });
