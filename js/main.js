@@ -11,7 +11,7 @@ import { despertarAudio } from './sonido.js';
 import * as U from './ui.js';
 import { moverLugar, moverPalito, tocarLugar } from './lugares.js';
 import './deslizar.js';
-import { renovarAvisos } from './social.js';
+import { renovarAvisos, ofrecerAvisos } from './social.js';
 import { intro, presentar, iris } from './intro.js';
 const cv = document.querySelector('#lienzo'), rayo = new T.Raycaster();
 /* ---------- entrada ---------- */
@@ -44,7 +44,7 @@ let ant = 0; function cuadro(ms) {
   requestAnimationFrame(cuadro); const t = ms / 1000, dt = Math.min(.05, t - ant); ant = t; if (intro.viva) return intro.cuadro?.(dt, t); mover(dt, t); W.moverMundo(t, dt); moverParticulas(dt); const a = juego.act; moverLugar(dt, t); moverPalito(dt); W.moverCam(dt, a?.fija); a?.cuadro?.(dt, t); W.ren.render(W.E, W.cam);
 }
 function entrar() {
-  ponerPersona(yo()); document.body.dataset.modo = 'casa'; J.listo = true; U.arriba(); U.cuartos(); U.pintaCuidado(); U.acomodar(); latido(); renovarAvisos(); const p = gente.get(yo());
+  ponerPersona(yo()); document.body.dataset.modo = 'casa'; J.listo = true; U.arriba(); U.cuartos(); U.pintaCuidado(); U.acomodar(); latido(); renovarAvisos(); setTimeout(ofrecerAvisos, 7000); const p = gente.get(yo());
   perros().filter(d => !d.dormido).forEach((d, i) => { const q = canes.get(d.id); q.ponerEn(-3 + i * 2, 4.8, 0); setTimeout(() => accion(d.id, 'saludar', { x: p.x + (i ? -.8 : .8), z: p.z + .5 }), 900 + i * 400); }); if (!perros().length) setTimeout(U.refugio, 900);
 }
 function visitar(f) {

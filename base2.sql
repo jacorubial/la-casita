@@ -12,6 +12,8 @@ create table if not exists public.casitas_fotos (
 create table if not exists public.casitas_avisos (
   casa text not null references public.casitas(codigo) on delete cascade, destino text not null, quien text, clave text not null,
   permisos jsonb not null, huso int not null default 0, perro timestamptz, nota bigint not null default 0, primary key (casa, destino));
+-- ultimo: último aviso; dia: último día que ya tuvo su aviso diario; pedido: para saber si el aviso salió bien
+alter table public.casitas_avisos add column if not exists ultimo timestamptz, add column if not exists dia text, add column if not exists pedido bigint;
 alter table public.casitas_fotos enable row level security;
 alter table public.casitas_avisos enable row level security;
 revoke all on public.casitas_fotos, public.casitas_avisos from anon, authenticated;
@@ -76,10 +78,11 @@ begin
 end $$;
 create or replace function public.casita_empujar(a public.casitas_avisos) returns void
 language plpgsql security definer set search_path = '' as $$
-declare p text := a.permisos->>to_char(now() at time zone 'utc', 'YYYYMMDD');
+declare p text := a.permisos->>to_char(now() at time zone 'utc', 'YYYYMMDD'); q bigint;
 begin
   if p is not null then
-    perform net.http_post(url := a.destino, body := null, headers := jsonb_build_object('Content-Type', 'application/json', 'TTL', '14400', 'Urgency', 'normal', 'Authorization', 'vapid t=' || p || ', k=' || a.clave));
+    q := net.http_post(url := a.destino, body := null, headers := jsonb_build_object('Content-Type', 'application/json', 'TTL', '14400', 'Urgency', 'normal', 'Authorization', 'vapid t=' || p || ', k=' || a.clave));
+    update public.casitas_avisos set ultimo = now(), pedido = q where casa = a.casa and destino = a.destino;
   end if;
 end $$;
 create or replace function public.casita_aviso_probar(p_codigo text, p_destino text) returns boolean
@@ -87,33 +90,46 @@ language plpgsql security definer set search_path = '' as $$
 declare a public.casitas_avisos;
 begin
   select * into a from public.casitas_avisos where casa = public.casita_h(p_codigo) and destino = p_destino; if not found then return false; end if;
+  if a.ultimo > now() - interval '5 seconds' then return true; end if;
   perform public.casita_empujar(a); return true;
 end $$;
--- cada 10 minutos: ¿hay una notita nueva?, ¿algún perro necesita algo?
+-- qué contestó Google o Apple al último aviso de este dispositivo (201 = salió bien; null = todavía no contestó)
+create or replace function public.casita_aviso_estado(p_codigo text, p_destino text) returns int
+language sql stable security definer set search_path = '' as $$
+  select coalesce(r.status_code, case when r.error_msg is not null or r.timed_out then 0 end) from public.casitas_avisos a join net._http_response r on r.id = a.pedido
+  where a.casa = public.casita_h(p_codigo) and a.destino = p_destino
+$$;
+-- cada 10 minutos, de 9 a 22 según la hora de cada uno: notita nueva, barra baja, regalo del día o, si no hubo nada, un saludo
 create or replace function public.casita_revisar() returns void
 language plpgsql security definer set search_path = '' as $$
-declare a public.casitas_avisos; d jsonb; n bigint; mal boolean; hora int; t timestamptz;
+declare a public.casitas_avisos; d jsonb; n bigint; mal boolean; ahi timestamp; hora int; hoy text; t timestamptz;
 begin
+  begin -- los celus que ya no existen se borran solos
+    delete from public.casitas_avisos v using net._http_response r where r.id = v.pedido and r.status_code in (404, 410);
+  exception when others then null; end;
   for a in select * from public.casitas_avisos loop
     begin
       select datos, tocada into d, t from public.casitas where codigo = a.casa;
-      hora := extract(hour from (now() at time zone 'utc') + make_interval(mins => a.huso));
-      if hora between 9 and 22 then
-        select max((e.value->>'t')::numeric)::bigint into n from jsonb_each(d) e where e.key like 'n:%' and e.value->>'q' is distinct from a.quien;
-        select exists (select 1 from jsonb_each(d) e cross join (values ('comida', 16), ('agua', 12), ('paseo', 13)) b(k, h)
-          where e.key like 'p:%' and coalesce(e.value->>'dormido', '0') = '0'
-            and (e.value->'s'->b.k->>0)::numeric - greatest(0, extract(epoch from now()) * 1000 - (e.value->'s'->b.k->>1)::numeric) / 36000 / b.h < 20) into mal;
-        if n > a.nota then
-          update public.casitas_avisos set nota = n where casa = a.casa and destino = a.destino; perform public.casita_empujar(a);
-        elsif mal and t < now() - interval '1 hour' and (a.perro is null or a.perro < now() - interval '8 hours') then
-          update public.casitas_avisos set perro = now() where casa = a.casa and destino = a.destino; perform public.casita_empujar(a);
-        end if;
+      ahi := (now() at time zone 'utc') + make_interval(mins => a.huso); hora := extract(hour from ahi); hoy := to_char(ahi, 'FMYYYY-FMMM-FMDD');
+      continue when hora not between 9 and 21;
+      select max((e.value->>'t')::numeric)::bigint into n from jsonb_each(d) e where e.key like 'n:%' and e.value->>'q' is distinct from a.quien;
+      if n > a.nota then
+        update public.casitas_avisos set nota = n where casa = a.casa and destino = a.destino; perform public.casita_empujar(a); continue;
+      end if;
+      continue when t > now() - interval '30 minutes' or a.ultimo > now() - interval '2 hours';
+      select exists (select 1 from jsonb_each(d) e cross join (values ('comida', 16), ('agua', 12), ('limpieza', 48), ('diversion', 14), ('energia', 22), ('paseo', 13)) b(k, h)
+        where e.key like 'p:%' and coalesce(e.value->>'dormido', '0') in ('0', 'false')
+          and (e.value->'s'->b.k->>0)::numeric - greatest(0, extract(epoch from now()) * 1000 - (e.value->'s'->b.k->>1)::numeric) / 36000 / b.h < 25) into mal;
+      if a.dia is distinct from hoy and ((hora >= 10 and d->>('r:' || a.quien) is distinct from hoy) or hora >= 18) then
+        update public.casitas_avisos set dia = hoy, perro = case when mal then now() else perro end where casa = a.casa and destino = a.destino; perform public.casita_empujar(a);
+      elsif mal and (a.perro is null or a.perro < now() - interval '5 hours') then
+        update public.casitas_avisos set perro = now() where casa = a.casa and destino = a.destino; perform public.casita_empujar(a);
       end if;
     exception when others then null; end;
   end loop;
 end $$;
 select cron.schedule('casita-avisos', '*/10 * * * *', 'select public.casita_revisar()');
 
-revoke all on function public.casita_h(text), public.casita_foto_guardar(text, text, text), public.casita_foto_borrar(text, text), public.casita_fotos_ver(text, text[]), public.casita_visita_link(text), public.casita_visitar(text, bigint), public.casita_visita_fotos(text, text[]), public.casita_avisar(text, text, text, jsonb, text, int), public.casita_empujar(public.casitas_avisos), public.casita_aviso_probar(text, text), public.casita_revisar() from public, anon, authenticated;
-grant execute on function public.casita_foto_guardar(text, text, text), public.casita_foto_borrar(text, text), public.casita_fotos_ver(text, text[]), public.casita_visita_link(text), public.casita_visitar(text, bigint), public.casita_visita_fotos(text, text[]), public.casita_avisar(text, text, text, jsonb, text, int), public.casita_aviso_probar(text, text) to anon, authenticated;
+revoke all on function public.casita_h(text), public.casita_foto_guardar(text, text, text), public.casita_foto_borrar(text, text), public.casita_fotos_ver(text, text[]), public.casita_visita_link(text), public.casita_visitar(text, bigint), public.casita_visita_fotos(text, text[]), public.casita_avisar(text, text, text, jsonb, text, int), public.casita_empujar(public.casitas_avisos), public.casita_aviso_probar(text, text), public.casita_aviso_estado(text, text), public.casita_revisar() from public, anon, authenticated;
+grant execute on function public.casita_foto_guardar(text, text, text), public.casita_foto_borrar(text, text), public.casita_fotos_ver(text, text[]), public.casita_visita_link(text), public.casita_visitar(text, bigint), public.casita_visita_fotos(text, text[]), public.casita_avisar(text, text, text, jsonb, text, int), public.casita_aviso_probar(text, text), public.casita_aviso_estado(text, text) to anon, authenticated;
 notify pgrst, 'reload schema';
