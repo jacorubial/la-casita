@@ -10,6 +10,7 @@ import { yo, perros } from './cuidado.js';
 import { despertarAudio } from './sonido.js';
 import * as U from './ui.js';
 import { moverLugar, moverPalito, tocarLugar } from './lugares.js';
+import './deslizar.js';
 import { renovarAvisos } from './social.js';
 import { intro, presentar, iris } from './intro.js';
 const cv = document.querySelector('#lienzo'), rayo = new T.Raycaster();
