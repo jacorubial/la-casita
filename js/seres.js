@@ -191,7 +191,7 @@ export class Persona extends Ser {
     const firma = JSON.stringify(d); if (firma === this.firma) return; this.firma = firma; this.d = d; this.g.clear();
     const piel = d.piel || PIELES[1], pelo = d.pelo || CABELLOS[1], ropa = d.ropa || '#6aa9d8', pan = d.pantalon || '#3d5a94', k = d.corte || 'corto';
     const R = this.raiz = new T.Group(); this.g.add(R); const C = this.cuerpo = new T.Group(); C.position.y = .5; R.add(C);
-    C.add(malla([Cp(.17, .24, ropa, 0, .2, 0, { s: [1, 1, .8] }), Ca(.33, .13, .26, pan, 0, -.02, 0, { r: .06 }), Ci(.06, .07, .08, piel, 0, .43)]));
+    C.add(malla([Cp(.17, .1, ropa, 0, .27, 0, { s: [1, 1, .8] }), Ci(.17, .184, .21, ropa, 0, .045, 0, { s: [1, 1, .82], n: 40 }), Ar(.176, .009, tono(ropa, -.08), 0, .05, 0, { rx: PI / 2, s: [1, .82, 1] }), Es(.158, pan, 0, .02, 0, { s: [1, .62, .8] }), Ci(.06, .07, .08, piel, 0, .43)]));
     const H = this.cabeza = new T.Group(); H.position.y = .7; C.add(H); const L = tono(pelo, .1);
     const p = [Es(.23, piel, 0, 0, 0, { s: [1, .98, .95] }), Es(.03, tono(piel, -.1), 0, -.025, .222), ...[-1, 1].flatMap(s => [Es(.045, piel, s * .225, -.01, 0), Es(.027, N, s * .085, .015, .205, { s: [1, 1.35, .6] }), Es(.009, '#fff', s * .085 + .009, .032, .222), Es(.035, '#f49a94', s * .135, -.055, .178, { s: [1.1, .65, .4] }), Cp(.007, .04, L, s * .085, .085, .203, { rz: PI / 2 + s * .15 })]), Ar(.045, .009, '#a5483f', 0, -.065, .2, { rz: PI, arco: PI })];
     p.push(Es(.247, pelo, 0, .05, -.04, { s: [1, .93, .95] }));
