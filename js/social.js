@@ -1,6 +1,6 @@
-// Pantallas nuevas: salir, álbum, colecciones, ampliar, clima, fechas, avisos y visitas.
+// Pantallas nuevas: salir, álbum, colecciones, ampliar, clima, fechas y avisos.
 import * as W from './mundo.js';
-import { S, red, guardar, mem, ahora, uid, verFoto, subirFoto, borrarFoto, linkVisita, faltaBase, avisarBase, al, link } from './red.js';
+import { S, red, guardar, mem, ahora, uid, verFoto, subirFoto, borrarFoto, faltaBase, avisarBase, al, link } from './red.js';
 import { CONFIG } from './config.js';
 import * as C from './cuidado.js';
 import { MUEBLES } from './muebles.js';
@@ -50,9 +50,6 @@ export function ampliar() { abrir(`<h2>Ampliar la casa</h2><div class="lista">${
 /* ---------- clima y fechas ---------- */
 export function climaMenu() { const c = S.datos.cl || {}, ops = (o, k, act) => `<div class="ops">${[['', k === 'e' ? 'La de verdad' : 'Que sorprenda'], ...Object.entries(o)].map(([v, n]) => `<button data-a="${k}" data-v="${v}" aria-pressed="${(act || '') === v}">${n}</button>`).join('')}</div>`; const pon = o => { guardar({ cl: { ...S.datos.cl, ...o } }); climaMenu(); }; abrir(`<h2>Clima de la casa</h2><p>Ahora: ${ESTACIONES[estacion()].toLowerCase()}, ${TIEMPOS[tiempo()].toLowerCase()}. Lo ven igual los dos.</p><div class="campo">Estación${ops(ESTACIONES, 'e', c.e)}</div><div class="campo">Tiempo${ops(TIEMPOS, 't', c.t)}</div>`, { f: { e: e => pon({ e }), t: t => pon({ t }) } }); }
 export function fechas() { abrir(`<h2>Fechas especiales</h2><p>Ese día la casa se decora sola y hay un regalo para cada uno.</p><label class="campo">Nuestro aniversario<input type="date" id="fan" value="${esc(S.datos.fe?.aniv || '')}"></label><button class="b" data-a="ok">Guardar</button><div class="lista">${C.perros().map(d => `<li>${I('paseo')}<span><b>Cumple de ${esc(d.nombre)}</b><small>${new Date(d.nacio).toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })}, el día que llegó a casa</small></span></li>`).join('')}<li>${I('regalo')}<span><b>También festejan</b><small>Navidad, año nuevo, San Valentín y Halloween</small></span></li></div>`, { f: { ok() { const v = $('#fan').value; guardar({ fe: { ...S.datos.fe, aniv: /^\d{4}-\d\d-\d\d$/.test(v) ? v : null } }); suena('poner'); cerrar(); aviso('Guardado. ¡Ya nos vamos a acordar!'); } } }); }
-/* ---------- visitas ---------- */
-export async function visitas() { if (red.modo !== 'nube') return abrir('<h2>Visitas</h2><p>Para recibir visitas la casa tiene que estar conectada.</p>'); let u; try { u = await linkVisita(); } catch (e) { return abrir(faltaBase(e) ? FALTA : '<h2>Visitas</h2><p>No se pudo crear el link. Revisá la conexión y probá de nuevo.</p>'); }
-  abrir(`<h2>Que vengan de visita</h2><p>Con este link entran a mirar la casa y a jugar con ustedes, con su personaje y sus perros. No pueden cambiar nada ni leer las notitas.</p><div class="link" id="lk">${esc(u)}</div><button class="b" data-a="copiar">Copiar el link de visita</button><label class="campo">¿Te pasaron un link de visita?<input id="fv" autocomplete="off" placeholder="https://…#visita=…"></label><button class="b cl" data-a="ir">Ir de visita</button>`, { f: { async copiar(_, b) { try { await navigator.clipboard.writeText(u); b.textContent = '¡Copiado!'; } catch { getSelection().selectAllChildren($('#lk')); aviso('Copialo desde el recuadro.'); } }, ir() { const c = ($('#fv').value.match(/visita=([a-f0-9]{32})/) || [])[1]; if (!c) return aviso('Ese link no parece completo. Copialo entero.'); location.hash = 'visita=' + c; location.reload(); } } }); }
 /* ---------- avisos al celu ---------- */
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), txt = o => b64(new TextEncoder().encode(JSON.stringify(o)));
 export async function permisos(origen, llave, dias = 60) { const r = {}, h = txt({ typ: 'JWT', alg: 'ES256' }), hoy = Math.floor(Date.now() / 864e5); for (let i = 0; i < dias; i++) { const c = h + '.' + txt({ aud: origen, exp: (hoy + i + 1) * 86400 - 1, sub: location.origin + location.pathname }), f = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, llave, new TextEncoder().encode(c)); r[new Date((hoy + i) * 864e5).toISOString().slice(0, 10).replace(/-/g, '')] = c + '.' + b64(f); } return r; }
@@ -73,7 +70,7 @@ export function avisos() {
 }
 /** Una vez cada tanto, al entrar, ofrece activar los avisos (si la base ya está lista). */
 export async function ofrecerAvisos() {
-  if (red.modo !== 'nube' || red.visita || self.Notification?.permission === 'denied' || (mem.get('avisos') === red.codigo && self.Notification?.permission === 'granted') || Date.now() - mem.get('avisosPreg', 0) < 3 * 864e5) return;
+  if (red.modo !== 'nube' || self.Notification?.permission === 'denied' || (mem.get('avisos') === red.codigo && self.Notification?.permission === 'granted') || Date.now() - mem.get('avisosPreg', 0) < 3 * 864e5) return;
   try { await avisarBase('casita_aviso_estado', { p_destino: '-' }); } catch { return; }
   if ($('#dlg').open || J.modo !== 'casa' || J.aparte) return; mem.set('avisosPreg', Date.now()); avisos();
 }

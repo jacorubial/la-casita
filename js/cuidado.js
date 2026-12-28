@@ -13,9 +13,8 @@ export const animo = d => { const a = Object.keys(BARRAS).map(k => valor(d, k));
 export const nivel = d => 1 + Math.floor(Math.sqrt((d.xp || 0) / 45));
 export const avance = d => { const n = nivel(d), a = 45 * (n - 1) ** 2, b = 45 * n ** 2; return ((d.xp || 0) - a) / (b - a); };
 const hoy = () => { const d = new Date(ahora()); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
-export const yo = () => red.visita ? red.visita.pid : mem.get('yo');
-export const visitantes = {}; // pid: {n, av, ps}
-export const jugador = id => S.datos['j:' + id] || visitantes[id];
+export const yo = () => mem.get('yo');
+export const jugador = id => S.datos['j:' + id];
 /** Cambia barritas de un perro, da experiencia y monedas. extra: otros campos del perro. */
 export function cuidar(id, suma, { mision, texto, extra, costo = 0, premio = 0 } = {}) {
   const d = perro(id); if (!d) return 0; const n = { ...d, s: { ...d.s }, ...extra }, antes = nivel(d); let g = 0;

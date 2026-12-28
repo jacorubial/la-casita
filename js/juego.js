@@ -6,7 +6,7 @@ import { Perro, Persona, soltar, RAZAS } from './seres.js';
 import { S, red, al, avisar, emitir, guardar, ahora, uid, verFoto } from './red.js';
 import { halos, rayoSol, huella, hayNieve, moverClima } from './clima.js';
 import { moverFiesta } from './fiestas.js';
-import { valor, animo, perros as losPerros, perro as datoPerro, yo, cuidar, contar, anotar, sumar, jugador, visitantes, conTemas } from './cuidado.js';
+import { valor, animo, perros as losPerros, perro as datoPerro, yo, cuidar, contar, anotar, sumar, jugador, conTemas } from './cuidado.js';
 import { suena, musica } from './sonido.js';
 const { E, unir, matColor } = W, PI = Math.PI;
 export const J = { modo: 'casa', perro: null, sel: null, lugar: '' };
@@ -97,9 +97,9 @@ function sincPerros() {
   if (!canes.has(J.perro)) J.perro = ds[0]?.id || null;
 }
 /* el dispositivo que manda decide los paseítos espontáneos */
-export const anfitrion = () => { const m = yo(); return ![...gente.values()].some(p => p.pid !== m && p.pid < m && !visitantes[p.pid]); };
+export const anfitrion = () => { const m = yo(); return ![...gente.values()].some(p => p.pid !== m && p.pid < m); };
 function pensar(t) {
-  if (red.visita || !anfitrion() || !J.listo) return;
+  if (!anfitrion() || !J.listo) return;
   for (const [id, p] of canes) {
     const d = datoPerro(id); if (!d) continue;
     if (d.dormido) { if (valor(d, 'energia') >= 100) cuidar(id, {}, { extra: { dormido: 0, s: { ...d.s, energia: [100, ahora()] } } }); else if (p.pose !== 'duerme' && !p.ruta.length && p.dura <= 0) accion(id, 'dormir', {}, false); continue; }
@@ -141,7 +141,7 @@ export function llevar(p, lugar) { if ((p.lugar || '') === lugar) return; p.cort
 
 /* ---------- mensajes del otro dispositivo ---------- */
 al('msj', m => {
-  if (m.t === 'yo' && m.pid !== yo()) { const lu = m.l === 'plaza' || m.l === 'playa' ? m.l : ''; const nuevo = !gente.has(m.pid), p = ponerPersona(m.pid, m.x, m.z); if (!p) return; if ((p.lugar || '') !== lu) { p.cortar(); p.lugar = lu; p.enAsiento = 0; p.ponerEn(m.x, m.z); avisar('mudanza', m.pid); } if (Array.isArray(m.ps) && !visitantes[m.pid]) { m.ps.forEach(id => { const q = canes.get(id); if (q && q.ocupado !== 'yo' && !(q.lugar && q.lugar === J.lugar)) llevar(q, lu); }); p.ps = m.ps; } if (nuevo) { latido(); if (anfitrion()) emitir('donde', { ps: [...canes].map(([id, q]) => [id, q.x, q.z]) }); } if (m.a) moverPersona(p, m.a[0], m.a[1], m.o || {}); else if (!p.ruta.length && !p.enAsiento && Math.hypot(p.x - m.x, p.z - m.z) > 1.5) p.ponerEn(m.x, m.z); }
+  if (m.t === 'yo' && m.pid !== yo()) { const lu = m.l === 'plaza' || m.l === 'playa' ? m.l : ''; const nuevo = !gente.has(m.pid), p = ponerPersona(m.pid, m.x, m.z); if (!p) return; if ((p.lugar || '') !== lu) { p.cortar(); p.lugar = lu; p.enAsiento = 0; p.ponerEn(m.x, m.z); avisar('mudanza', m.pid); } if (Array.isArray(m.ps)) { m.ps.forEach(id => { const q = canes.get(id); if (q && q.ocupado !== 'yo' && !(q.lugar && q.lugar === J.lugar)) llevar(q, lu); }); p.ps = m.ps; } if (nuevo) { latido(); if (anfitrion()) emitir('donde', { ps: [...canes].map(([id, q]) => [id, q.x, q.z]) }); } if (m.a) moverPersona(p, m.a[0], m.a[1], m.o || {}); else if (!p.ruta.length && !p.enAsiento && Math.hypot(p.x - m.x, p.z - m.z) > 1.5) p.ponerEn(m.x, m.z); }
   if (m.t === 'chau') irse(m.pid);
   if (m.t === 'acc') { const p = canes.get(m.id); if (p && p.ocupado !== 'yo') { if (Math.hypot(p.x - m.x, p.z - m.z) > .8) p.ponerEn(m.x, m.z); accion(m.id, m.tipo, m.a, false); } }
   if (m.t === 'donde') m.ps.forEach(([id, x, z]) => { const p = canes.get(id); if (p && !p.ruta.length && !p.ocupado) p.ponerEn(x, z); });
@@ -150,17 +150,8 @@ al('msj', m => {
   if (m.t === 'ocupa') { const p = canes.get(m.id); if (p) { p.ocupado = m.b ? 'otro' : null; if (m.b) { p.cortar(); if (m.x != null) p.ponerEn(m.x, m.z); if (m.q) p.hacer(m.q, 1e9); } else p.hacer('sacude', .8); } }
 });
 /* perros sin nadie que los cuide afuera vuelven solos */
-const volverSolos = () => { for (const p of canes.values()) if (p.lugar && p.ocupado !== 'yo' && ![...gente.values()].some(q => q.lugar === p.lugar && !visitantes[q.pid]) && J.lugar !== p.lugar) llevar(p, ''); };
-export function irse(pid) { const p = gente.get(pid); if (p) { E.remove(p.g); gente.delete(pid); avisarGente(); } p?.perros?.forEach(q => { E.remove(q.g); invitados.delete(q); }); if (visitantes[pid]) delete visitantes[pid]; volverSolos(); }
-/* ---------- visitas: gente de otra casa, con sus perros. Los datos se recortan porque vienen de afuera ---------- */
-const invitados = new Set(), num = (v, a, b) => Math.max(a, Math.min(b, +v || 0)), tx = (v, n) => String(v ?? '').slice(0, n), colr = v => /^#[0-9a-f]{6}$/i.test(v) ? v : undefined;
-al('visita', m => {
-  if (!m || !/^v-[a-z0-9]{8,24}$/.test(m.pid) || (m.pid === yo() && !m.propia)) return; if (m.t === 'chau') return irse(m.pid); if (!visitantes[m.pid] && Object.keys(visitantes).length >= 6) return;
-  const av = m.av || {}, nuevo = !visitantes[m.pid]; visitantes[m.pid] = { n: tx(m.n, 16) || 'Visita', av: { corte: tx(av.corte, 10), piel: colr(av.piel), pelo: colr(av.pelo), ropa: colr(av.ropa), pantalon: colr(av.pantalon), calz: colr(av.calz), acol: colr(av.acol), ...Object.fromEntries(['prenda', 'abajo', 'pies', 'cabeza', 'cara', 'extra'].map(k => [k, tx(av[k], 12)])) } }; const x = num(m.x, -20, 20), z = num(m.z, -50, 20), p = ponerPersona(m.pid, x, z); if (!p) return;
-  if (nuevo) { if (!m.propia) avisar('aviso', `${visitantes[m.pid].n} vino de visita`); suena('nivel'); latido(); if (anfitrion() && !red.visita) emitir('donde', { ps: [...canes].map(([id, q]) => [id, q.x, q.z]) }); p.perros = (Array.isArray(m.ps) ? m.ps : []).slice(0, 2).map((d, i) => { const r = d?.ropa || {}, q = new Perro({ id: m.pid + i, raza: RAZAS[d?.raza] ? d.raza : 'callejero', nombre: tx(d?.nombre, 14), collar: colr(d?.collar), corte: tx(d?.corte, 12), tinte: colr(d?.tinte), xp: num(d?.xp, 0, 1e6), ropa: Object.fromEntries(['cuello', 'cabeza', 'ojos', 'lomo'].map(k => [k, tx(r[k], 12)])) }); q.feliz = .9; q.ensuciar(0); q.ponerEn(x + i - .5, z + .6, 0); q.libre = 0; E.add(q.g); invitados.add(q); q.ama = p; return q; }); }
-  if (m.t === 'mimo' && canes.has(m.id) && !datoPerro(m.id)?.dormido && !canes.get(m.id).ocupado) return accion(m.id, 'mimo', {}, false);
-  if (m.t === 'gesto' && /^(saluda|corazon|baila)$/.test(m.q)) return mostrarGesto(p, m.q, num(m.seg, 1, 6)); if (Array.isArray(m.a)) { const o = m.o || {}; moverPersona(p, num(m.a[0], -20, 20), num(m.a[1], -50, 20), { m: tx(o.m, 20), u: num(o.u, -3, 3), nada: !!o.nada }); } else if (!p.ruta.length && !p.enAsiento && Math.hypot(p.x - x, p.z - z) > 1.5) p.ponerEn(x, z);
-});
+const volverSolos = () => { for (const p of canes.values()) if (p.lugar && p.ocupado !== 'yo' && ![...gente.values()].some(q => q.lugar === p.lugar) && J.lugar !== p.lugar) llevar(p, ''); };
+export function irse(pid) { const p = gente.get(pid); if (p) { E.remove(p.g); gente.delete(pid); avisarGente(); } volverSolos(); }
 al('cambio', ks => {
   let m = false, p = false; for (const k of ks) { const d = S.datos[k]; if (k.startsWith('m:')) { ponerMueble(k.slice(2), d); m = true; } else if (k.startsWith('p:')) p = true; else if (k.startsWith('w:')) W.decorarCuarto(k.slice(2), d); else if (k.startsWith('c:')) ponerCaca(k, d); else if (k === 'amp') W.ampliar({ piso: !!d?.piso, pileta: !!d?.pileta }), sucio = true, avisar('ampliada'); else if (k.startsWith('j:') && gente.has(k.slice(2))) d ? gente.get(k.slice(2)).armar(d.av || {}) : irse(k.slice(2)); }
   if (m) { sucio = true; terreno(); } if (p) sincPerros();
@@ -182,7 +173,6 @@ export function mover(dt, t) {
   for (const g of cacas.values()) g.visible = !fuera && !arr; const aqui = p => (p.lugar || '') === fuera && (!!fuera || W.esAlto(p.z) === arr);
   for (const [id, p] of canes) { const d = datoPerro(id); if (!d) continue; p.feliz = animo(d); if (p.nado) { const n = p.nado, a = Math.atan2(n.x - p.x, n.z - p.z), k = Math.min(1, dt * 1.6); p.g.position.x += (n.x - p.x) * k; p.g.position.z += (n.z - p.z) * k; p.quieto = a; if (Math.random() < dt * 5) soltar('gota', p.x, .25, p.z, 1, { vy: .9, g: 3, e: .09, dura: .6 }); } else if (!p.lugar && !W.esAlto(p.z) || p.lugar) { const af = p.lugar || W.cuartoEn(p.x, p.z) && W.CUARTOS[W.cuartoEn(p.x, p.z)].aire; if (p.vel > .5 && !p.g.position.y && (p.mugre > .25 || (af && hayNieve()))) huella(p, p.x, p.z, p.g.rotation.y, af && hayNieve() ? 'nieve' : 'barro'); } p.g.visible = aqui(p) && p.oculto !== 1; if (!p.g.visible) { p.avanzar(dt); continue; } const l = valor(d, 'limpieza'); if (J.modo !== 'bania') { const k = l < 60 ? (60 - l) / 60 : 0; if (Math.abs(k - p.mugre) > .03) p.ensuciar(k); } p.update(dt, t); if (l < 20 && Math.random() < dt * .8) soltar('mosca', p.x, .7, p.z, 1, { vy: .3, e: .25 }); if (p.pose === 'duerme' && !p.ruta.length && Math.random() < dt * .9) soltar('zzz', p.x, .55, p.z, 1, { vy: .35, e: .22, dura: 2.2, d: .1 }); }
   for (const p of gente.values()) { p.g.visible = aqui(p) && !p.oculto; p.update(dt, t); if (p.flota) p.raiz.position.y += Math.sin(t * 1.6) * .03; if (p.g.visible && p.vel > .5 && hayNieve() && (p.lugar || W.CUARTOS[W.cuartoEn(p.x, p.z)]?.aire)) huella(p, p.x, p.z, p.g.rotation.y, 'nieve'); }
-  for (const q of invitados) { const a = q.ama; q.g.visible = a.g.visible; q.lugar = a.lugar; if (Math.hypot(q.x - a.x, q.z - a.z) > 2.4 && !q.ruta.length) q.ir(a.x + Math.random() - .5, a.z + .7, 3); else if (!q.ruta.length && q.dura <= 0 && Math.random() < dt * .2) q.hacer(Math.random() < .5 ? 'sentado' : 'juego', 4); q.update(dt, t); }
 }
 
 /* ---------- fotitos para el catálogo ---------- */

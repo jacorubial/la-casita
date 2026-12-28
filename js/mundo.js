@@ -277,6 +277,7 @@ export const fuera = { lugar: null }; // en la plaza o la playa
 const camLibre = fija => { if (fija) return; const c = Math.cos(w.el) * w.d; cam.position.set(w.o.x + Math.sin(w.az) * c, w.o.y + Math.sin(w.el) * w.d, w.o.z + Math.cos(w.az) * c); cam.lookAt(w.o); };
 export const saltarCam = () => { for (const q of ['az', 'el', 'd']) w[q] = v[q]; w.o.copy(v.o); };
 export function moverCam(dt, fija) {
+  if (tapa !== tapaM) { tapa += (tapaM - tapa) * (1 - Math.exp(-dt * 9)); if (Math.abs(tapa - tapaM) < .5) tapa = tapaM; correrVista(); }
   const k = 1 - Math.exp(-dt * 6); for (const q of ['az', 'el', 'd']) w[q] += (v[q] - w[q]) * k; w.o.lerp(v.o, k); E.fog.near = w.d + 14; E.fog.far = w.d + 62; if (fuera.lugar) return camLibre(fija);
   if (!fija) {
     const c = Math.cos(w.el) * w.d; cam.position.set(w.o.x + Math.sin(w.az) * c, w.o.y + Math.sin(w.el) * w.d, w.o.z + Math.cos(w.az) * c); cam.lookAt(w.o);
@@ -290,9 +291,10 @@ export function moverCam(dt, fija) {
   }
 }
 /** Corre la imagen hacia arriba cuando un panel tapa la parte de abajo. */
-export function medir(tapado = 0) {
-  const W = innerWidth, H = innerHeight; ren.setSize(W, H); cam.aspect = W / H;
-  tapado ? cam.setViewOffset(W, H, 0, tapado * .55, W, H) : cam.clearViewOffset(); cam.updateProjectionMatrix();
+let tapa = 0, tapaM = 0; const correrVista = () => { const W = innerWidth, H = innerHeight; tapa ? cam.setViewOffset(W, H, 0, tapa * .55, W, H) : cam.clearViewOffset(); cam.updateProjectionMatrix(); };
+export function medir(tapado = 0, ya = false) {
+  const W = innerWidth, H = innerHeight; const q = ren.getSize(new T.Vector2()); if (q.x !== W || q.y !== H) ren.setSize(W, H); cam.aspect = W / H;
+  tapaM = tapado; if (ya) tapa = tapado; correrVista();
 }
 export function iniciarMundo(canvas) {
   ren = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
