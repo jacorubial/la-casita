@@ -43,15 +43,22 @@ function armar() {
   const perro = new Perro({ id: 'intro', raza: 'beagle', collar: '#ee5a47', xp: 999 }); perro.feliz = 1; perro.ensuciar(0); perro.avanzar = () => {}; e.add(perro.g);
   return { e, puerta, nubes, humo, perro, cam: new T.PerspectiveCamera(34, 1, .08, 90) };
 }
+/** El cartel de madera con el nombre: cae con sogas, se hamaca y sube antes del salto. */
+function cartel() {
+  const e = document.createElement('div'); e.id = 'titulo'; e.setAttribute('role', 'img'); e.setAttribute('aria-label', 'La casita'); const cs = ['#ee5a47', '#f2953a', '#23877f', '#3d6fb0', '#d9487d', '#4f9f58', '#8a5fc0', '#ee5a47'];
+  let n = 0; e.innerHTML = `<i class="soga"></i><i class="soga"></i><div class="tabla">${['La', 'casita'].map(p => `<span>${[...p].map(l => `<b style="color:${cs[n++]}">${l}</b>`).join('')}</span>`).join(' ')}<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 34c-9 0-15 8-15 15 0 6 7 8 15 5 8 3 15 1 15-5 0-7-6-15-15-15Z"/><ellipse cx="13" cy="31" rx="6" ry="8"/><ellipse cx="25" cy="18" rx="6.5" ry="9"/><ellipse cx="39" cy="18" rx="6.5" ry="9"/><ellipse cx="51" cy="31" rx="6" ry="8"/></svg></div>`;
+  document.body.append(e); const ls = [...e.querySelectorAll('b')]; let sube = 0;
+  return { mover(t, dt) { if (t > 4.3) sube += dt; const u = Math.max(0, t - .45), cae = u ? 1 - Math.exp(-u * 4.2) * Math.cos(u * 9) : 0, w = u * 3.1; e.style.transform = `translate(-50%, ${(cae - 1) * 130 - (sube * 3.4) ** 2 * 60}%) rotate(${Math.sin(w) * 5 * Math.exp(-u * .75) + Math.sin(t * 1.7) * .7}deg)`; ls.forEach((l, i) => { const v = Math.max(0, t - .95 - i * .075), k = v ? 1 - Math.exp(-v * 7) * Math.cos(v * 15) : 0; l.style.transform = `translateY(${Math.sin(t * 3 - i * .6) * 2.5 * Math.min(1, v)}%) scale(${Math.max(0, k)})`; }); }, sacar() { e.animate([{}, { transform: 'translate(-50%, -160%)' }], { duration: 260, easing: 'ease-in', fill: 'forwards' }); setTimeout(() => e.remove(), 270); } };
+}
 /** Muestra la introducción. Termina con la pantalla tapada, lista para que aparezca el juego. */
 export function presentar(ren) {
   if (quieto) return Promise.resolve();
   const A = armar(), { cam, perro: d } = A, cab = new T.Vector3(), mira = new T.Vector3(), alto = innerWidth < innerHeight; let t = 0, cierra = false, listo;
-  const z0 = alto ? 19 : 12.5, z1 = alto ? 10.2 : 8.4, FIN = 5.15; intro.viva = true;
-  const terminar = async () => { if (cierra) return; cierra = true; cv.removeEventListener('pointerdown', terminar); removeEventListener('keydown', terminar); d.cabeza.getWorldPosition(cab); cab.project(cam); const ok = t > 1.9; await iris(false, ok ? Math.max(10, Math.min(90, (cab.x + 1) * 50)) : 50, ok ? Math.max(10, Math.min(90, (1 - cab.y) * 50)) : 50); intro.viva = false; A.e.traverse(m => { m.geometry?.dispose(); }); listo(); };
+  const z0 = alto ? 19 : 12.5, z1 = alto ? 10.2 : 8.4, FIN = 5.15, letrero = cartel(); intro.viva = true;
+  const terminar = async () => { if (cierra) return; cierra = true; letrero.sacar(); cv.removeEventListener('pointerdown', terminar); removeEventListener('keydown', terminar); d.cabeza.getWorldPosition(cab); cab.project(cam); const ok = t > 1.9; await iris(false, ok ? Math.max(10, Math.min(90, (cab.x + 1) * 50)) : 50, ok ? Math.max(10, Math.min(90, (1 - cab.y) * 50)) : 50); intro.viva = false; A.e.traverse(m => { m.geometry?.dispose(); }); listo(); };
   cv.addEventListener('pointerdown', terminar); addEventListener('keydown', terminar);
   intro.cuadro = (dt, T0) => {
-    t += dt; const ab = suave(1.15, 1.6, t);
+    t += dt; if (!cierra) letrero.mover(t, dt); const ab = suave(1.15, 1.6, t);
     A.puerta.rotation.y = -1.85 * ab + (t > .8 && t < 1.15 ? Math.sin(t * 60) * .025 : 0) + Math.sin(Math.max(0, t - 1.6) * 9) * .1 * Math.exp(-Math.max(0, t - 1.6) * 4) * (t > 1.6);
     // el perro: se asoma, corre por el caminito, se sienta, ladea la cabeza y salta a la cámara
     const corre = Math.max(0, Math.min(1, (t - 1.95) / 1.75)), k = corre < .85 ? corre / .925 : 1 - (1 - corre) ** 2 / .2775, zf = z1 - (alto ? 2.3 : 2), z = mez(mez(-1.15, -.15, suave(1.35, 1.7, t)), zf, k), salto = suave(4.55, 5.1, t);
